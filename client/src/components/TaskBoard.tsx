@@ -4,6 +4,7 @@ import { PROJECT_STATUS_LABEL, PROJECT_TRANSITIONS, TASK_STATUS_LABEL, TASK_STAT
 import type { Artifact, CreateTaskInput, PlanDraft, Project, ProjectRunInfo, ProjectStatus, Task, TaskStatus } from '../api';
 import PlanEditor from './PlanEditor';
 import TaskDetail from './TaskDetail';
+import GithubSuggestions from './GithubSuggestions';
 import TaskMap from './TaskMap';
 
 type Props = {
@@ -389,6 +390,8 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
           }}
         />
       )}
+
+      <GithubSuggestions projectId={project.id} goal={project.goal} />
 
       {view === 'map' && <TaskMap tasks={tasks} onSelect={setSelectedTaskId} />}
 

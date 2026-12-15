@@ -74,6 +74,20 @@ export type ProjectRunInfo = {
   startedAt: string;
   finishedAt: string | null;
 };
+export type GithubRepoInfo = {
+  fullName: string;
+  description: string;
+  stars: number;
+  forks: number;
+  language: string;
+  license: string;
+  htmlUrl: string;
+  cloneUrl: string;
+  defaultBranch: string;
+  zipUrl: string;
+  updatedAt: string;
+  topics: string[];
+};
 export type CreateTaskInput = {
   title: string;
   description?: string;
@@ -192,4 +206,15 @@ export const api = {
   retryTask: (taskId: number) =>
     fetch(`/api/tasks/${taskId}/retry`, { method: 'POST' }).then((res) =>
       readJson<{ task: Task; project: Project }>(res),
-    ),};
+    ),  // ---------- GitHub 相似项目 ----------
+  getGithubSimilar: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/github-similar`).then((res) =>
+      readJson<{ projectId: number; goal: string; queries: string[]; results: GithubRepoInfo[] }>(res),
+    ),
+
+  downloadGithubRepo: (fullName: string, branch?: string) =>
+    fetch('/api/github/download', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ fullName, branch }),
+    }).then((res) => readJson<{ path: string; size: number; zipUrl: string }>(res)),};
