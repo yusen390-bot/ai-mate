@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api } from './api';
 import type { HealthResponse, Project } from './api';
 import ModelCheck from './components/ModelCheck';
@@ -14,6 +15,9 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [needLogin, setNeedLogin] = useState(false);
+  const [pwd, setPwd] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -21,6 +25,7 @@ export default function App() {
       setHealthError(null);
     } catch (err) {
       setHealth(null);
+      if ((err as { status?: number }).status === 401) setNeedLogin(true);
       setHealthError(err instanceof Error ? err.message : String(err));
     }
   }, []);
@@ -32,6 +37,7 @@ export default function App() {
       setSelectedId((prev) => (prev && list.some((p) => p.id === prev) ? prev : (list[0]?.id ?? null)));
       setLoadError(null);
     } catch (err) {
+      if ((err as { status?: number }).status === 401) setNeedLogin(true);
       setLoadError(err instanceof Error ? err.message : String(err));
     }
   }, []);
@@ -44,6 +50,52 @@ export default function App() {
   const selected = projects.find((project) => project.id === selectedId) ?? null;
   const online = Boolean(health) && !healthError;
   const modelReady = health?.model.configured ?? false;
+
+  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoginError(null);
+    try {
+      await api.login(pwd);
+      setNeedLogin(false);
+      setPwd('');
+      void refreshHealth();
+      void refreshProjects();
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (needLogin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
+        <form
+          onSubmit={submitLogin}
+          className="w-full max-w-sm space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-6"
+        >
+          <h1 className="text-lg font-semibold text-slate-100">AI Mate · 需要访问密码</h1>
+          <p className="text-xs leading-relaxed text-slate-400">
+            该部署已启用访问密码（APP_PASSWORD），请输入后继续。
+          </p>
+          <input
+            type="password"
+            autoFocus
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-sky-500"
+            placeholder="访问密码"
+            value={pwd}
+            onChange={(e) => setPwd(e.target.value)}
+          />
+          {loginError && <p className="text-xs text-rose-300">{loginError}</p>}
+          <button
+            type="submit"
+            className="w-full rounded-lg bg-sky-600 py-2 text-sm font-medium text-white disabled:bg-slate-700"
+            disabled={!pwd.trim()}
+          >
+            进入
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen">

@@ -100,7 +100,9 @@ async function readJson<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as unknown;
   if (!res.ok) {
     const error = (data as { error?: { message?: string } }).error;
-    throw new Error(error?.message ?? `请求失败（HTTP ${res.status}）`);
+    const err = new Error(error?.message ?? `请求失败（HTTP ${res.status}）`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return data as T;
 }
@@ -234,4 +236,8 @@ export const api = {
       }>(res),
     ),
 
-  artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`,};
+  artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`,  // ---------- 访问密码 ----------
+  login: (password: string) =>
+    fetch('/api/login', { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ password }) }).then((res) =>
+      readJson<{ ok: boolean; authDisabled?: boolean }>(res),
+    ),};

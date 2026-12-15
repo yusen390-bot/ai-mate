@@ -1,0 +1,19 @@
+services:
+  ai-mate:
+    build: .
+    image: ai-mate:latest
+    container_name: ai-mate
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.deepseek.com/v1}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_NAME: ${MODEL_NAME:-deepseek-chat}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - ./server/data:/app/server/data
+      - ./server/exports:/app/server/exports
+      - ./server/downloads:/app/server/downloads
+    restart: unless-stopped
