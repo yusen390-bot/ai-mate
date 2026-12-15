@@ -3,6 +3,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.ts';
 import { healthRouter } from './routes/health.ts';
 import { modelRouter } from './routes/model.ts';
 import { executionRouter } from './routes/execution.ts';
+import { artifactsRouter } from './routes/artifacts.ts';
 import { githubRouter } from './routes/github.ts';
 import { planRouter } from './routes/plan.ts';
 import { projectsRouter } from './routes/projects.ts';
@@ -23,6 +24,7 @@ export function createApp() {
   app.use(modelRouter);
   app.use('/api', executionRouter);
   app.use('/api', githubRouter);
+  app.use('/api', artifactsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

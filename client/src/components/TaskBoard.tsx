@@ -33,6 +33,7 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const [exportInfo, setExportInfo] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (projectId === null) {
@@ -166,6 +167,16 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
     }
   }
 
+  async function exportAll() {
+    if (projectId === null) return;
+    setError(null);
+    try {
+      const res = await api.exportProjectArtifacts(projectId);
+      setExportInfo(`${res.dir}（${res.files.length} 个文件）`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
   async function retryFailed() {
     const failed = tasks.filter((task) => task.status === 'failed');
     if (failed.length === 0) return;
@@ -337,7 +348,15 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
             }}
           >
             刷新执行日志
-          </button>          <button
+          </button>
+          <button
+            className="rounded border border-emerald-600/60 px-3 py-1 text-emerald-300"
+            type="button"
+            onClick={() => void exportAll()}
+          >
+            导出全部产物
+          </button>
+          {exportInfo && <span className="break-all text-[11px] text-emerald-400">已导出：{exportInfo}</span>}          <button
             className={view === 'list' ? 'rounded bg-slate-700 px-3 py-1 text-white' : 'rounded border border-slate-600 px-3 py-1 text-slate-300'}
             type="button"
             onClick={() => setView('list')}

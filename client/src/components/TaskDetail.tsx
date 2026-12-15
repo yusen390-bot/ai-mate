@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { Artifact, ProjectRunInfo, Task } from '../api';
-import { TASK_STATUS_LABEL, TASK_STATUS_STYLE } from '../api';
+import { TASK_STATUS_LABEL, TASK_STATUS_STYLE, api } from '../api';
 
 type Props = {
   task: Task;
@@ -12,6 +13,18 @@ type Props = {
 
 export default function TaskDetail({ task, runs, artifacts, onClose, onRetry, onApprove }: Props) {
   const taskRuns = runs.filter((run) => run.taskId === task.id);
+
+  const [preview, setPreview] = useState<{ id: number; name: string; content: string } | null>(null);
+
+  async function openPreview(id: number) {
+    try {
+      const detail = await api.getArtifact(id);
+      setPreview({ id: detail.id, name: detail.name, content: detail.content });
+    } catch {
+      setPreview({ id, name: '加载失败', content: '无法读取产物内容' });
+    }
+  }
+
   const taskArtifacts = artifacts.filter((artifact) => artifact.taskId === task.id);
 
   return (
@@ -97,11 +110,45 @@ export default function TaskDetail({ task, runs, artifacts, onClose, onRetry, on
           <ul className="mt-1 space-y-1 text-[11px]">
             {taskArtifacts.length === 0 && <li className="text-slate-500">暂无</li>}
             {taskArtifacts.map((artifact) => (
-              <li key={artifact.id} className="text-slate-400">
-                [{artifact.type}] {artifact.name}（{artifact.content.length} 字符）
+              <li key={artifact.id} className="flex flex-wrap items-center gap-2 text-slate-400">
+                <span>
+                  [{artifact.type}] {artifact.name}（{artifact.content.length} 字符）
+                </span>
+                <button
+                  type="button"
+                  className="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-sky-300 hover:border-sky-500"
+                  onClick={() => void openPreview(artifact.id)}
+                >
+                  查看
+                </button>
+                <a
+                  className="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-emerald-300 hover:border-emerald-500"
+                  href={api.artifactDownloadUrl(artifact.id)}
+                >
+                  导出
+                </a>
               </li>
             ))}
           </ul>
+
+          {preview && (
+            <div className="mt-2 rounded-lg border border-slate-700 bg-slate-950 p-2">
+              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                <span>预览：{preview.name}</span>
+                <span className="flex gap-2">
+                  <a className="text-emerald-300 underline" href={api.artifactDownloadUrl(preview.id)}>
+                    下载
+                  </a>
+                  <button type="button" className="text-slate-400 underline" onClick={() => setPreview(null)}>
+                    关闭
+                  </button>
+                </span>
+              </div>
+              <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-slate-300">
+                {preview.content}
+              </pre>
+            </div>
+          )}
         </div>
       </div>
     </section>

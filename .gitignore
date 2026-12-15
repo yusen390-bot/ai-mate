@@ -38,3 +38,6 @@ Thumbs.db
 *.local
 # GitHub 下载的仓库 zip
 downloads/
+
+# 产物导出目录
+exports/

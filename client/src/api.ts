@@ -217,4 +217,21 @@ export const api = {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify({ fullName, branch }),
-    }).then((res) => readJson<{ path: string; size: number; zipUrl: string }>(res)),};
+    }).then((res) => readJson<{ path: string; size: number; zipUrl: string }>(res)),  // ---------- 产物详情 / 导出 ----------
+  getArtifact: (id: number) =>
+    fetch(`/api/artifacts/${id}`).then((res) =>
+      readJson<{ id: number; taskId: number; projectId: number; type: string; name: string; content: string; createdAt: string }>(res),
+    ),
+
+  exportProjectArtifacts: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/export`, { method: 'POST' }).then((res) =>
+      readJson<{
+        projectId: number;
+        title: string;
+        dir: string;
+        files: { id: number; name: string; type: string; path: string; size: number }[];
+        index: string;
+      }>(res),
+    ),
+
+  artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`,};
