@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { requireAuth } from './middleware/auth.ts';
 import { errorHandler, notFoundHandler } from './middleware/error.ts';
+import { architectureRouter } from './routes/architecture.ts';
 import { artifactsRouter } from './routes/artifacts.ts';
 import { authRouter } from './routes/auth.ts';
 import { executionRouter } from './routes/execution.ts';
@@ -36,6 +37,7 @@ export function createApp() {
 
   app.use(healthRouter);
   app.use('/api/projects/:projectId/requirement', requirementRouter);
+  app.use('/api/projects/:projectId/architecture', architectureRouter);
   app.use('/api/projects/:projectId/plan', planRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/tasks', tasksRouter);

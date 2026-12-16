@@ -31,6 +31,11 @@ describe('Prompt 注册表与版本管理', () => {
           variables: ['goal'],
         }),
         expect.objectContaining({
+          id: PROMPT_IDS.architectureDesign,
+          latestVersion: '1.0.0',
+          variables: ['goal', 'requirementJson'],
+        }),
+        expect.objectContaining({
           id: PROMPT_IDS.githubSearchQueries,
           latestVersion: '1.0.0',
           variables: ['goal'],
@@ -121,6 +126,13 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
     const requirement = renderPrompt(PROMPT_IDS.requirementAnalyze, { goal: '做一个任务系统' });
     expect(requirement.messages[0]?.content).toContain('需求分析师');
     expect(requirement.messages[1]?.content).toContain('项目目标：做一个任务系统');
+
+    const architecture = renderPrompt(PROMPT_IDS.architectureDesign, {
+      goal: '做一个任务系统',
+      requirementJson: '{"functionalRequirements":["支持项目"]}',
+    });
+    expect(architecture.messages[0]?.content).toContain('软件架构师');
+    expect(architecture.messages[1]?.content).toContain('已确认的结构化需求');
 
     const chat = renderPrompt(PROMPT_IDS.modelChatSelfCheck, { message: '测试模型连接' });
     expect(chat.messages).toEqual([{ role: 'user', content: '测试模型连接' }]);

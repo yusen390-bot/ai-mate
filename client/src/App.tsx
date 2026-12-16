@@ -5,9 +5,10 @@ import type { HealthResponse, Project } from './api';
 import ModelCheck from './components/ModelCheck';
 import ProjectPanel from './components/ProjectPanel';
 import RequirementPanel from './components/RequirementPanel';
+import ArchitecturePanel from './components/ArchitecturePanel';
 import TaskBoard from './components/TaskBoard';
 
-type Tab = 'tasks' | 'requirement' | 'model';
+type Tab = 'tasks' | 'requirement' | 'architecture' | 'model';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('tasks');
@@ -128,6 +129,13 @@ export default function App() {
               需求
             </button>
             <button
+              className={`rounded-md px-3 py-1.5 transition ${tab === 'architecture' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+              type="button"
+              onClick={() => setTab('architecture')}
+            >
+              架构
+            </button>
+            <button
               className={`rounded-md px-3 py-1.5 transition ${tab === 'model' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
               type="button"
               onClick={() => setTab('model')}
@@ -198,6 +206,16 @@ export default function App() {
               onRefresh={() => void refreshProjects()}
             />
             <RequirementPanel project={selected} />
+          </div>
+        ) : tab === 'architecture' ? (
+          <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
+            <ProjectPanel
+              projects={projects}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onRefresh={() => void refreshProjects()}
+            />
+            <ArchitecturePanel project={selected} onGoRequirement={() => setTab('requirement')} />
           </div>
         ) : (
           <ModelCheck />

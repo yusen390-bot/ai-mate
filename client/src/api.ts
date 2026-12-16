@@ -1,5 +1,8 @@
 // 领域类型与状态词表统一来自 shared/types.ts（与后端共用同一份定义）
 import {
+  ARCHITECTURE_API_METHODS,
+  ARCHITECTURE_SOURCES,
+  ARCHITECTURE_STATUSES,
   PROJECT_STATUSES,
   PROJECT_TRANSITIONS,
   REQUIREMENT_SOURCES,
@@ -9,6 +12,14 @@ import {
   allowedNext,
 } from '@shared/types';
 import type {
+  Architecture,
+  ArchitectureApiEndpoint,
+  ArchitectureApiMethod,
+  ArchitectureDataModel,
+  ArchitectureFields,
+  ArchitectureModule,
+  ArchitectureSource,
+  ArchitectureStatus,
   Artifact,
   HealthResponse,
   PlanDraft,
@@ -27,6 +38,9 @@ import type {
 } from '@shared/types';
 
 export {
+  ARCHITECTURE_API_METHODS,
+  ARCHITECTURE_SOURCES,
+  ARCHITECTURE_STATUSES,
   PROJECT_STATUSES,
   PROJECT_TRANSITIONS,
   REQUIREMENT_SOURCES,
@@ -36,6 +50,14 @@ export {
   allowedNext,
 };
 export type {
+  Architecture,
+  ArchitectureApiEndpoint,
+  ArchitectureApiMethod,
+  ArchitectureDataModel,
+  ArchitectureFields,
+  ArchitectureModule,
+  ArchitectureSource,
+  ArchitectureStatus,
   Artifact,
   HealthResponse,
   PlanDraft,
@@ -74,6 +96,11 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
+  draft: '待确认',
+  confirmed: '已确认',
+};
+
+export const ARCHITECTURE_STATUS_LABEL: Record<ArchitectureStatus, string> = {
   draft: '待确认',
   confirmed: '已确认',
 };
@@ -287,6 +314,41 @@ export const api = {
   confirmRequirement: (projectId: number) =>
     fetch(`/api/projects/${projectId}/requirement/confirm`, { method: 'POST' }).then((res) =>
       readJson<{ projectId: number; requirement: Requirement }>(res),
+    ),
+
+  // ---------- 架构设计（V1.1）----------
+  getArchitecture: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/architecture`).then((res) =>
+      readJson<{
+        projectId: number;
+        architecture: Architecture | null;
+        requirementStatus: RequirementStatus | null;
+        canGenerate: boolean;
+      }>(res),
+    ),
+
+  generateArchitecture: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/architecture/generate`, { method: 'POST' }).then((res) =>
+      readJson<{
+        projectId: number;
+        architecture: Architecture;
+        model: string;
+        promptId: string;
+        promptVersion: string;
+        rawOutput: string;
+      }>(res),
+    ),
+
+  saveArchitecture: (projectId: number, fields: ArchitectureFields) =>
+    fetch(`/api/projects/${projectId}/architecture`, {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(fields),
+    }).then((res) => readJson<{ projectId: number; architecture: Architecture }>(res)),
+
+  confirmArchitecture: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/architecture/confirm`, { method: 'POST' }).then((res) =>
+      readJson<{ projectId: number; architecture: Architecture }>(res),
     ),
 
   // ---------- 访问密码 ----------

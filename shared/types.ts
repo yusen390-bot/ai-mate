@@ -167,6 +167,58 @@ export type Requirement = RequirementFields & {
   confirmedAt: string | null;
 };
 
+// ---------------- 架构设计（V1.1）----------------
+
+export const ARCHITECTURE_STATUSES = ['draft', 'confirmed'] as const;
+export type ArchitectureStatus = (typeof ARCHITECTURE_STATUSES)[number];
+
+export const ARCHITECTURE_SOURCES = ['model', 'manual'] as const;
+export type ArchitectureSource = (typeof ARCHITECTURE_SOURCES)[number];
+
+export const ARCHITECTURE_API_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export type ArchitectureApiMethod = (typeof ARCHITECTURE_API_METHODS)[number];
+
+export type ArchitectureModule = {
+  name: string;
+  responsibility: string;
+};
+
+export type ArchitectureDataModel = {
+  name: string;
+  fields: string[];
+  description: string;
+};
+
+export type ArchitectureApiEndpoint = {
+  method: ArchitectureApiMethod;
+  path: string;
+  description: string;
+};
+
+export type ArchitectureFields = {
+  summary: string;
+  techStack: string[];
+  modules: ArchitectureModule[];
+  dataModel: ArchitectureDataModel[];
+  api: ArchitectureApiEndpoint[];
+  risks: string[];
+};
+
+export type Architecture = ArchitectureFields & {
+  id: number;
+  projectId: number;
+  requirementId: number | null;
+  version: number;
+  status: ArchitectureStatus;
+  source: ArchitectureSource;
+  promptId: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+};
+
 // ---------------- 计划（W2）----------------
 
 /** 模型/用户编辑阶段的任务草稿：用 ref（t1/t2…）表达任务之间的依赖 */

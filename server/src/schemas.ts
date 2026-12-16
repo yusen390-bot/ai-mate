@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROJECT_STATUSES, TASK_STATUSES, TASK_TOOLS } from '../../shared/types.ts';
+import { ARCHITECTURE_API_METHODS, PROJECT_STATUSES, TASK_STATUSES, TASK_TOOLS } from '../../shared/types.ts';
 import type { ProjectStatus, TaskStatus } from '../../shared/types.ts';
 
 // 状态词表来自 shared/types.ts（与前端共用同一份定义）
@@ -73,6 +73,38 @@ export const requirementFieldsSchema = z.object({
 });
 
 export type RequirementFieldsInput = z.input<typeof requirementFieldsSchema>;
+
+
+// ---------- Architecture（V1.1）----------
+const architectureItemField = z.string().trim().min(1, '架构条目不能为空').max(1000, '单个架构条目最长 1000 字');
+
+export const architectureModuleSchema = z.object({
+  name: z.string().trim().min(1, '模块名不能为空').max(120, '模块名最长 120 字'),
+  responsibility: z.string().trim().min(1, '模块职责不能为空').max(1000, '模块职责最长 1000 字'),
+});
+
+export const architectureDataModelSchema = z.object({
+  name: z.string().trim().min(1, '数据实体名不能为空').max(120, '数据实体名最长 120 字'),
+  fields: z.array(z.string().trim().min(1, '字段说明不能为空').max(300, '单条字段说明最长 300 字')).min(1, '至少包含 1 个字段').max(50, '字段最多 50 个'),
+  description: z.string().trim().max(1000, '实体说明最长 1000 字').default(''),
+});
+
+export const architectureApiEndpointSchema = z.object({
+  method: z.enum(ARCHITECTURE_API_METHODS),
+  path: z.string().trim().min(1, '接口路径不能为空').max(300, '接口路径最长 300 字'),
+  description: z.string().trim().min(1, '接口说明不能为空').max(1000, '接口说明最长 1000 字'),
+});
+
+export const architectureFieldsSchema = z.object({
+  summary: z.string().trim().min(1, '架构摘要不能为空').max(2000, '架构摘要最长 2000 字'),
+  techStack: z.array(architectureItemField).min(1, '至少包含 1 条技术栈说明').max(20, '技术栈最多 20 条'),
+  modules: z.array(architectureModuleSchema).min(1, '至少包含 1 个模块').max(30, '模块最多 30 个'),
+  dataModel: z.array(architectureDataModelSchema).min(1, '至少包含 1 个数据实体').max(30, '数据实体最多 30 个'),
+  api: z.array(architectureApiEndpointSchema).min(1, '至少包含 1 个接口').max(50, '接口最多 50 个'),
+  risks: z.array(architectureItemField).max(30, '风险最多 30 条').default([]),
+});
+
+export type ArchitectureFieldsInput = z.input<typeof architectureFieldsSchema>;
 
 // 注意：用 z.input 而不是 z.infer —— 带 .default() 的字段在调用方可以省略，
 // 默认值由 validate 中间件（API 入口）或 db 层补齐。

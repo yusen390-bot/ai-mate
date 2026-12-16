@@ -7,7 +7,7 @@
 ```text
 server/src/modules/prompt/
 ├─ registry.ts     Prompt 注册表、模板渲染、版本选择和错误类型
-├─ definitions.ts  默认 Prompt 定义（Plan / Requirement / GitHub / 模型自检）
+├─ definitions.ts  默认 Prompt 定义（Plan / Requirement / Architecture / GitHub / 模型自检）
 ├─ usage.ts        Prompt 调用记录（SQLite）和日志
 └─ index.ts        统一对外入口 renderPrompt / renderPromptForCall
 ```
@@ -18,6 +18,7 @@ server/src/modules/prompt/
 |---|---|---|---|---|
 | `planning.plan.generate` | `1.0.0` | `goal` | `server/src/services/planner.ts` | 是 |
 | `requirement.analyze` | `1.0.0` | `goal` | `server/src/modules/requirement/analysis.ts` | 是 |
+| `architecture.design` | `1.0.0` | `goal`、`requirementJson` | `server/src/modules/architecture/analysis.ts` | 是 |
 | `github.search.queries` | `1.0.0` | `goal` | `server/src/services/github.ts` | 是 |
 | `model.chat.self-check` | `1.0.0` | `message` | `server/src/routes/model.ts` | 否，只写结构化日志 |
 

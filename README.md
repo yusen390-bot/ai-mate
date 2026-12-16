@@ -76,8 +76,9 @@
 | `plan_versions` | id, project_id, version, source, summary, raw_output |
 | `prompt_usages` | id, prompt_id, prompt_version, prompt_name, rendered_summary, created_at |
 | `project_requirements` | id, project_id, goal, functional_requirements, constraints, acceptance_criteria, open_questions, status, source, prompt_id, prompt_version, model |
+| `project_architectures` | id, project_id, requirement_id, version, summary, tech_stack, modules, data_model, api, risks, status, source, prompt_id, prompt_version, model |
 
-外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录、产物与需求分析。
+外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录、产物、需求分析与架构设计。
 
 ## API
 
@@ -93,6 +94,9 @@
 | GET / PUT | `/api/projects/:id/requirement` | 查看 / 保存结构化需求 |
 | POST | `/api/projects/:id/requirement/generate` | 调用模型生成并保存需求草稿 |
 | POST | `/api/projects/:id/requirement/confirm` | 确认需求 |
+| GET / PUT | `/api/projects/:id/architecture` | 查看 / 保存架构设计 |
+| POST | `/api/projects/:id/architecture/generate` | 基于已确认需求生成架构设计 |
+| POST | `/api/projects/:id/architecture/confirm` | 确认架构设计 |
 
 错误统一为：`{ "error": { "code": "...", "message": "...", "details": [...] } }`
 
@@ -127,7 +131,7 @@
 ## Prompt 模块（V1.1）
 
 - 统一位置：`server/src/modules/prompt/`
-- 内置 Prompt：`planning.plan.generate`、`requirement.analyze`、`github.search.queries`、`model.chat.self-check`（当前均为 `1.0.0`）
+- 内置 Prompt：`planning.plan.generate`、`requirement.analyze`、`architecture.design`、`github.search.queries`、`model.chat.self-check`（当前均为 `1.0.0`）
 - 模板变量使用 `{{variable}}`，由 Zod 校验；同一 ID 支持多版本，默认选择最高版本
 - 实际模型调用记录到 `prompt_usages`；`/api/chat` 保持“不写数据库”，只输出日志
 - 详细说明：`docs/Prompt模块.md`
@@ -139,6 +143,14 @@
 - 编辑需求会重置为待确认；确认后 `status = confirmed` 并记录确认时间
 - 前端入口：顶部「需求」标签页；可生成、手工编辑、保存草稿、确认需求
 - 详细说明：`docs/Requirement模块.md`
+
+## Architecture 架构设计（V1.1）
+
+- 只能基于 `confirmed` 状态的需求生成架构；未确认时返回 `409 REQUIREMENT_NOT_CONFIRMED`
+- 结构化字段：概述、技术栈、模块划分、数据模型、API 设计、风险
+- `architecture.design@1.0.0` 生成结果经 Zod 校验后保存到 `project_architectures`，每次生成或手工保存递增 `version`
+- 支持草稿 / 确认状态，确认后记录确认时间；前端顶部「架构」页可查看、生成和确认
+- 详细说明：`docs/Architecture模块.md`
 
 ## 计划引擎（W2）
 

@@ -4,6 +4,7 @@ import { PromptRegistry, definePrompt } from './registry.ts';
 export const PROMPT_IDS = {
   planGenerate: 'planning.plan.generate',
   requirementAnalyze: 'requirement.analyze',
+  architectureDesign: 'architecture.design',
   githubSearchQueries: 'github.search.queries',
   modelChatSelfCheck: 'model.chat.self-check',
 } as const;
@@ -37,11 +38,30 @@ const requirementAnalyzeSystemPrompt = [
   '7. 不要虚构用户未提供的关键事实；不确定的内容放入 openQuestions。',
 ].join('\n');
 
+const architectureDesignSystemPrompt = [
+  '你是一个严谨的软件架构师。根据项目目标和已经确认的结构化需求，设计适合当前项目规模的模块化单体架构。',
+  '',
+  '输出要求（必须严格遵守）：',
+  '1. 只输出一个 JSON 对象。不要输出 markdown 代码块、解释或任何多余文字。',
+  '2. JSON 结构：',
+  '{"summary":"架构概述","techStack":["技术选型说明"],"modules":[{"name":"模块名","responsibility":"职责"}],"dataModel":[{"name":"实体名","fields":["字段说明"],"description":"说明"}],"api":[{"method":"GET","path":"/api/...","description":"接口说明"}],"risks":["风险或待验证点"]}',
+  '3. techStack 至少 1 条；不要无理由引入微服务、消息队列或多 Agent 框架。',
+  '4. modules 按模块化单体划分，每个模块写明职责。',
+  '5. dataModel 列出核心数据实体及字段；api 列出关键接口，method 只能是 GET / POST / PUT / PATCH / DELETE。',
+  '6. risks 列出主要风险或待验证点；没有就写 []。',
+  '7. 严格基于已确认需求，不要虚构没有依据的关键功能。',
+].join('\n');
+
 const githubSearchSystemPrompt =
   '把用户需求转成 2~3 个 GitHub 仓库搜索关键词（英文短词，空格分隔，每行一个）。只输出关键词，不要编号和解释。';
 
 const goalInputSchema = z.object({
   goal: z.string().min(1, 'goal 不能为空').max(2000, 'goal 最长 2000 字'),
+});
+
+const architectureInputSchema = z.object({
+  goal: z.string().min(1, 'goal 不能为空').max(2000, 'goal 最长 2000 字'),
+  requirementJson: z.string().min(1, 'requirementJson 不能为空').max(50000, '需求内容过长'),
 });
 
 const chatInputSchema = z.object({
@@ -70,6 +90,17 @@ export const requirementAnalyzePrompt = definePrompt({
   user: '项目目标：{{goal}}\n\n请输出结构化需求 JSON。',
 });
 
+export const architectureDesignPrompt = definePrompt({
+  id: PROMPT_IDS.architectureDesign,
+  version: '1.0.0',
+  name: '架构设计',
+  description: '基于已确认需求生成模块化单体架构设计。',
+  variables: ['goal', 'requirementJson'],
+  schema: architectureInputSchema,
+  system: architectureDesignSystemPrompt,
+  user: '项目目标：{{goal}}\n\n已确认的结构化需求：\n{{requirementJson}}\n\n请输出架构设计 JSON。',
+});
+
 export const githubSearchPrompt = definePrompt({
   id: PROMPT_IDS.githubSearchQueries,
   version: '1.0.0',
@@ -94,5 +125,6 @@ export const modelChatSelfCheckPrompt = definePrompt({
 export const promptRegistry = new PromptRegistry();
 promptRegistry.register(planGeneratePrompt);
 promptRegistry.register(requirementAnalyzePrompt);
+promptRegistry.register(architectureDesignPrompt);
 promptRegistry.register(githubSearchPrompt);
 promptRegistry.register(modelChatSelfCheckPrompt);
