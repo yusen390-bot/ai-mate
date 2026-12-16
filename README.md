@@ -61,6 +61,7 @@
 | `npm test` | 服务端测试（Vitest + Supertest，使用内存数据库） |
 | `npm run typecheck` | 服务端 TypeScript 类型检查 |
 | `npm run build` | 前端类型检查 + 生产构建 |
+| `npm run check` | 完整本地检查：前端构建 → 服务端类型检查 → 后端测试 |
 | `npm run db:test` | 四表 + 事务 + 级联删除 自检 |
 | `npm run health` | 命令行访问 /health |
 
@@ -159,6 +160,12 @@ netsh advfirewall firewall add rule name="AI Mate 3001" dir=in action=allow prot
 
 - `docs/演示脚本.md`：5 分钟演示流程与常见提问
 - `docs/干净环境验证.md`：从克隆到冒烟检查的完整清单
+
+## 工程质量（V1.1 P0）
+
+- GitHub Actions：`.github/workflows/ci.yml` 在 push / pull_request 时安装依赖并执行前端构建、后端测试和类型检查；不依赖本地 `.env` 或真实模型 API Key。
+- 启动校验：`server/src/config.ts` 使用 Zod 校验环境变量格式；格式错误时打印明确字段和修正提示并停止启动。`MODEL_API_KEY` 允许在本地开发时留空。
+- 错误码：见 `docs/错误码.md`。
 
 ## 环境要求
 

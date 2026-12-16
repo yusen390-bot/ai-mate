@@ -12,6 +12,8 @@
     "dev:client": "cd client && npm run dev",
     "build": "cd client && npm run build",
     "typecheck": "cd server && npm run typecheck",
+    "test": "cd server && npm run test",
+    "check": "npm run build && npm run typecheck && npm run test",
     "db:test": "cd server && npm run db:test",
     "health": "node scripts/health.ts",
     "start": "cd server && npm run start"

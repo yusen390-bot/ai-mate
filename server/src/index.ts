@@ -1,8 +1,18 @@
 import os from 'node:os';
 import { app } from './app.ts';
-import { config, getDbFile, isModelConfigured } from './config.ts';
+import { ConfigError, config, getDbFile, isModelConfigured, validateEnv } from './config.ts';
 import { counts, getDb } from './db.ts';
 import { recoverOnStartup } from './services/recovery.ts';
+
+try {
+  validateEnv();
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(`[config] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
 
 const dbCounts = (() => {
   getDb();
