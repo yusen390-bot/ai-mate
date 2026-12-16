@@ -131,7 +131,8 @@
 ## Prompt 模块（V1.1）
 
 - 统一位置：`server/src/modules/prompt/`
-- 内置 Prompt：`planning.plan.generate`、`requirement.analyze`、`architecture.design`、`github.search.queries`、`model.chat.self-check`（当前均为 `1.0.0`）
+- 内置 Prompt：`planning.plan.generate`（v1 回退 / v2 上下文）、`requirement.analyze`、`architecture.design`、`github.search.queries`、`model.chat.self-check`
+- Planner 联动：`planRouter` 读取已确认的 Requirement 和 Architecture；二者均为 `confirmed` 时使用 `planning.plan.generate@2.0.0`，否则回退 `1.0.0`，每次调用写入 `prompt_usages`
 - 模板变量使用 `{{variable}}`，由 Zod 校验；同一 ID 支持多版本，默认选择最高版本
 - 实际模型调用记录到 `prompt_usages`；`/api/chat` 保持“不写数据库”，只输出日志
 - 详细说明：`docs/Prompt模块.md`

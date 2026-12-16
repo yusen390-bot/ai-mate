@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { PROJECT_TRANSITIONS, canTransition } from '../../../shared/types.ts';
 import type { PlanDraft } from '../../../shared/types.ts';
 import { getPlan, getProject, savePlan, updateProject } from '../db.ts';
+import { getArchitecture } from '../modules/architecture/index.ts';
+import { getRequirement } from '../modules/requirement/index.ts';
 import { AppError } from '../middleware/error.ts';
 import { validate } from '../middleware/validate.ts';
 import { planDraftSchema } from '../schemas.ts';
@@ -32,14 +34,32 @@ planRouter.post('/generate', async (req, res) => {
     });
   }
 
-  const { plan, model, rawOutput } = await generatePlan(project.goal);
+  const requirement = getRequirement(project.id);
+  const architecture = getArchitecture(project.id);
+  const context =
+    requirement && architecture && requirement.status === 'confirmed' && architecture.status === 'confirmed'
+      ? { requirement, architecture }
+      : undefined;
+
+  const { plan, model, rawOutput, promptId, promptVersion, contextUsed } = await generatePlan(
+    project.goal,
+    context,
+  );
 
   // 首次生成时把项目推进到 planning（draft -> planning 合法）
   if (project.status === 'draft') {
     updateProject(project.id, { status: 'planning' });
   }
 
-  res.json({ projectId: project.id, plan, model, rawOutput: rawOutput.slice(0, 1000) });
+  res.json({
+    projectId: project.id,
+    plan,
+    model,
+    rawOutput: rawOutput.slice(0, 1000),
+    promptId,
+    promptVersion,
+    contextUsed,
+  });
 });
 
 /** 保存用户编辑后的计划（写库 + 版本 +1 + 待确认） */

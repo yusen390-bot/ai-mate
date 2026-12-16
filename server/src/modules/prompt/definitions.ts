@@ -24,6 +24,23 @@ const planGenerateSystemPrompt = [
   '8. 依赖关系必须无环；不要把无关任务串成一条长链。',
 ].join('\n');
 
+const planGenerateContextSystemPrompt = [
+  '你是一个严谨的任务规划器。你会收到项目目标、已经确认的结构化需求和已经确认的架构设计，需要据此拆解可执行、可验证的子任务。',
+  '',
+  '输出要求（必须严格遵守）：',
+  '1. 只输出一个 JSON 对象。不要输出 markdown 代码块、解释或任何多余文字。',
+  '2. JSON 结构：',
+  '{"summary":"一句话说明整体思路","tasks":[{"ref":"t1","title":"任务标题","description":"具体做什么","acceptanceCriteria":"可验证的完成标准","requiresApproval":false,"tool":"auto","dependsOn":[]}]}',
+  '3. tasks 数量 3 到 8 个；ref 必须形如 t1、t2… 且唯一。',
+  '4. 必须覆盖已确认需求中的功能需求和验收标准，并落实架构中的模块、技术栈和接口设计；任务描述和完成标准中应体现对应的需求或架构模块。',
+  '5. dependsOn 只能引用其他任务的 ref；没有依赖就写 []。',
+  '6. tool 只能取 auto / report / text_check / note；不确定就写 auto。',
+  '7. 每个任务必须有具体、可检查的 acceptanceCriteria，不能写"完成即可"。',
+  '8. 涉及外部发布、删除、付费等需要人确认的任务，requiresApproval 设为 true。',
+  '9. 依赖关系必须无环；不要把无关任务串成一条长链。',
+  '10. 不要新增与已确认需求和架构无关的大规模改造，也不要引入未被架构确认的额外服务或框架。',
+].join('\n');
+
 const requirementAnalyzeSystemPrompt = [
   '你是一个严谨的需求分析师。根据用户给出的项目目标，整理出功能需求、约束条件、验收标准和待确认问题。',
   '',
@@ -59,6 +76,12 @@ const goalInputSchema = z.object({
   goal: z.string().min(1, 'goal 不能为空').max(2000, 'goal 最长 2000 字'),
 });
 
+const planContextInputSchema = z.object({
+  goal: z.string().min(1, 'goal 不能为空').max(2000, 'goal 最长 2000 字'),
+  requirementJson: z.string().min(1, 'requirementJson 不能为空').max(200000, '需求内容过长'),
+  architectureJson: z.string().min(1, 'architectureJson 不能为空').max(200000, '架构内容过长'),
+});
+
 const architectureInputSchema = z.object({
   goal: z.string().min(1, 'goal 不能为空').max(2000, 'goal 最长 2000 字'),
   requirementJson: z.string().min(1, 'requirementJson 不能为空').max(50000, '需求内容过长'),
@@ -77,6 +100,17 @@ export const planGeneratePrompt = definePrompt({
   schema: goalInputSchema,
   system: planGenerateSystemPrompt,
   user: '目标：{{goal}}\n\n请输出计划 JSON。',
+});
+
+export const planGenerateV2Prompt = definePrompt({
+  id: PROMPT_IDS.planGenerate,
+  version: '2.0.0',
+  name: '计划生成（需求与架构上下文）',
+  description: '基于已确认的需求和架构设计生成可执行任务计划。',
+  variables: ['goal', 'requirementJson', 'architectureJson'],
+  schema: planContextInputSchema,
+  system: planGenerateContextSystemPrompt,
+  user: '项目目标：{{goal}}\n\n已确认的结构化需求：\n{{requirementJson}}\n\n已确认的架构设计：\n{{architectureJson}}\n\n请输出计划 JSON。',
 });
 
 export const requirementAnalyzePrompt = definePrompt({
@@ -124,6 +158,7 @@ export const modelChatSelfCheckPrompt = definePrompt({
 
 export const promptRegistry = new PromptRegistry();
 promptRegistry.register(planGeneratePrompt);
+promptRegistry.register(planGenerateV2Prompt);
 promptRegistry.register(requirementAnalyzePrompt);
 promptRegistry.register(architectureDesignPrompt);
 promptRegistry.register(githubSearchPrompt);

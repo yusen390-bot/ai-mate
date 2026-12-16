@@ -220,7 +220,15 @@ export const api = {
   // ---------- 计划（W2）----------
   generatePlan: (projectId: number) =>
     fetch(`/api/projects/${projectId}/plan/generate`, { method: 'POST' }).then((res) =>
-      readJson<{ projectId: number; plan: PlanDraft; model: string; rawOutput: string }>(res),
+      readJson<{
+        projectId: number;
+        plan: PlanDraft;
+        model: string;
+        rawOutput: string;
+        promptId: string;
+        promptVersion: string;
+        contextUsed: boolean;
+      }>(res),
     ),
 
   savePlan: (projectId: number, plan: PlanDraft) =>

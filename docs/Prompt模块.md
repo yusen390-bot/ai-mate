@@ -16,13 +16,16 @@ server/src/modules/prompt/
 
 | Prompt ID | 版本 | 变量 | 使用位置 | 是否写入调用记录 |
 |---|---|---|---|---|
-| `planning.plan.generate` | `1.0.0` | `goal` | `server/src/services/planner.ts` | 是 |
+| `planning.plan.generate` | `1.0.0` | `goal` | `server/src/services/planner.ts`（无确认上下文回退） | 是 |
+| `planning.plan.generate` | `2.0.0` | `goal`、`requirementJson`、`architectureJson` | `server/src/services/planner.ts`（Requirement 与 Architecture 均为 confirmed） | 是 |
 | `requirement.analyze` | `1.0.0` | `goal` | `server/src/modules/requirement/analysis.ts` | 是 |
 | `architecture.design` | `1.0.0` | `goal`、`requirementJson` | `server/src/modules/architecture/analysis.ts` | 是 |
 | `github.search.queries` | `1.0.0` | `goal` | `server/src/services/github.ts` | 是 |
 | `model.chat.self-check` | `1.0.0` | `message` | `server/src/routes/model.ts` | 否，只写结构化日志 |
 
 `/api/chat` 继续遵守原有“不写数据库”的接口约定，因此它使用 `persist: false`，只输出日志。
+
+Planner 只有在 Requirement 和 Architecture 都为 `confirmed` 时才会显式使用 `planning.plan.generate@2.0.0`；否则继续使用 `1.0.0`，旧 Prompt 不删除。
 
 ## 版本管理规则
 

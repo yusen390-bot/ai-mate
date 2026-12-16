@@ -22,8 +22,9 @@ describe('Prompt 注册表与版本管理', () => {
       expect.arrayContaining([
         expect.objectContaining({
           id: PROMPT_IDS.planGenerate,
-          latestVersion: '1.0.0',
-          variables: ['goal'],
+          latestVersion: '2.0.0',
+          versions: ['2.0.0', '1.0.0'],
+          variables: ['goal', 'requirementJson', 'architectureJson'],
         }),
         expect.objectContaining({
           id: PROMPT_IDS.requirementAnalyze,
@@ -105,7 +106,7 @@ describe('Prompt 注册表与版本管理', () => {
 
 describe('默认 Prompt 迁移后保持原有内容与行为', () => {
   it('计划生成保留原系统提示词和用户模板', () => {
-    const rendered = renderPrompt(PROMPT_IDS.planGenerate, { goal: '整理一份报告' });
+    const rendered = renderPrompt(PROMPT_IDS.planGenerate, { goal: '整理一份报告' }, '1.0.0');
     expect(rendered.messages).toHaveLength(2);
     expect(rendered.messages[0]?.role).toBe('system');
     expect(rendered.messages[0]?.content).toContain('你是一个严谨的任务规划器');
@@ -116,6 +117,25 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
     });
     expect(rendered.version).toBe('1.0.0');
     expect(rendered.renderedSummary.length).toBeLessThanOrEqual(240);
+  });
+
+  it('计划生成 V2 接收已确认需求与架构上下文', () => {
+    const rendered = renderPrompt(
+      PROMPT_IDS.planGenerate,
+      {
+        goal: '整理一份报告',
+        requirementJson: '{"functionalRequirements":["生成技术主题报告"],"acceptanceCriteria":["包含可验证结论"]}',
+        architectureJson: '{"modules":[{"name":"ReportService","responsibility":"生成报告"}],"techStack":["React","Express","SQLite"]}',
+      },
+      '2.0.0',
+    );
+
+    expect(rendered.version).toBe('2.0.0');
+    expect(rendered.messages[0]?.content).toContain('已经确认的结构化需求和已经确认的架构设计');
+    expect(rendered.messages[0]?.content).toContain('必须覆盖已确认需求');
+    expect(rendered.messages[1]?.content).toContain('生成技术主题报告');
+    expect(rendered.messages[1]?.content).toContain('ReportService');
+    expect(rendered.messages[1]?.content).toContain('已确认的架构设计');
   });
 
   it('GitHub 搜索与模型自检保留原消息内容', () => {
