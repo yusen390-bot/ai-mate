@@ -7,7 +7,7 @@
 ```text
 server/src/modules/prompt/
 ├─ registry.ts     Prompt 注册表、模板渲染、版本选择和错误类型
-├─ definitions.ts  默认 Prompt 定义（Plan / Requirement / Architecture / GitHub / 模型自检）
+├─ definitions.ts  默认 Prompt 定义（Plan / Requirement / Architecture / GitHub / 模型自检 / 代码 Agent）
 ├─ usage.ts        Prompt 调用记录（SQLite）和日志
 └─ index.ts        统一对外入口 renderPrompt / renderPromptForCall
 ```
@@ -18,7 +18,11 @@ server/src/modules/prompt/
 |---|---|---|---|---|
 | `planning.plan.generate` | `1.0.0` | `goal` | `server/src/services/planner.ts`（无确认上下文回退） | 是 |
 | `planning.plan.generate` | `2.0.0` | `goal`、`requirementJson`、`architectureJson` | `server/src/services/planner.ts`（兼容保留） | 是 |
-| `planning.plan.generate` | `2.1.0` | `goal`、`requirementJson`、`architectureJson` | `server/src/services/planner.ts`（Requirement 与 Architecture 均为 confirmed，要求输出任务追溯引用） | 是 |
+| `planning.plan.generate` | `2.1.0` | `goal`、`requirementJson`、`architectureJson` | 兼容保留（V1.2 完整追溯） | 是 |
+| `planning.plan.generate` | `3.0.0` | `goal`、`requirementJson`、`architectureJson` | `server/src/services/planner.ts`（Requirement 与 Architecture 均为 confirmed，允许 code/test 工具） | 是 |
+| `coding.agent` | `1.0.0` | `goal`、`taskJson`、`contextJson`、`workspaceFiles`、`lastObservation`、`errorLog`、`history` | `server/src/modules/coding/codeAgent.ts` | 是 |
+| `coding.error-recovery` | `1.0.0` | 同上 | 代码 Agent 在命令/Verification 失败后进入有限修复 | 是 |
+| `coding.action-validation` | `1.0.0` | `taskJson`、`verificationJson`、`diffSummary`、`workspaceFiles` | 生成最终执行报告（失败时回退到确定性报告） | 是 |
 | `requirement.analyze` | `1.0.0` | `goal` | `server/src/modules/requirement/analysis.ts` | 是 |
 | `architecture.design` | `1.0.0` | `goal`、`requirementJson` | `server/src/modules/architecture/analysis.ts` | 是 |
 | `github.search.queries` | `1.0.0` | `goal` | `server/src/services/github.ts` | 是 |
@@ -26,7 +30,9 @@ server/src/modules/prompt/
 
 `/api/chat` 继续遵守原有“不写数据库”的接口约定，因此它使用 `persist: false`，只输出日志。
 
-Planner 只有在 Requirement 和 Architecture 都为 `confirmed` 时才会显式使用 `planning.plan.generate@2.1.0`；否则继续使用 `1.0.0`。`1.0.0` 与 `2.0.0` 均保留用于兼容，不删除。
+Planner 只有在 Requirement 和 Architecture 都为 `confirmed` 时才会显式使用当前版本 `planning.plan.generate@3.0.0`；否则继续使用 `1.0.0`。`2.0.0` 与 `2.1.0` 保留用于兼容，不删除。
+
+代码 Agent 只能输出协议定义的 JSON 动作，由后端 Zod 校验；Prompt 中关于路径/命令的说明只是约束提示，真正的权限、白名单、迭代上界和 Verification 均由程序逻辑强制执行。
 
 ## 版本管理规则
 

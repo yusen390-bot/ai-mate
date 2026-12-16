@@ -17,7 +17,7 @@ RUN npm --prefix client run build
 # ---------- 运行阶段 ----------
 FROM node:24-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3001
+ENV NODE_ENV=production PORT=3001 WORKSPACE_ROOT=/app/server/workspaces
 
 COPY --from=build /app/package*.json ./
 COPY --from=build /app/server ./server
@@ -26,11 +26,11 @@ COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/client/dist ./client/dist
 COPY --from=build /app/client/package*.json ./client/
 
-RUN mkdir -p /app/server/data /app/server/exports /app/server/downloads \
+RUN mkdir -p /app/server/data /app/server/exports /app/server/downloads /app/server/workspaces \
  && chown -R node:node /app
 
 USER node
-VOLUME ["/app/server/data", "/app/server/exports", "/app/server/downloads"]
+VOLUME ["/app/server/data", "/app/server/exports", "/app/server/downloads", "/app/server/workspaces"]
 EXPOSE 3001
 
 CMD ["node", "--env-file-if-exists=/app/.env", "server/src/index.ts"]

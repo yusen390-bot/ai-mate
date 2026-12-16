@@ -16,7 +16,8 @@
     "check": "npm run build && npm run typecheck && npm run test",
     "db:test": "cd server && npm run db:test",
     "health": "node scripts/health.ts",
-    "start": "cd server && npm run start"
+    "start": "cd server && npm run start",
+    "e2e:v13": "cd server && npm run e2e:v13"
   },
   "devDependencies": {
     "concurrently": "^10.0.6"

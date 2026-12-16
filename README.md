@@ -1,6 +1,6 @@
 # AI Mate
 
-可运行、可验证、具备完整 Agent 执行闭环的 AI 任务协作系统。
+可运行、可验证、具备完整 Agent 执行闭环的 AI 任务协作系统。当前版本已升级到 V1.3：支持在独立 Workspace 中由单个代码 Agent 真实读写文件、运行白名单命令、自动验证、有限修复与人工审批。
 
 核心闭环：**用户提出目标 → AI 制定计划 → 用户确认 → 系统执行 → 检查结果 → 继续或调整 → 保存状态并可恢复**
 
@@ -64,6 +64,8 @@
 | `npm run check` | 完整本地检查：前端构建 → 服务端类型检查 → 后端测试 |
 | `npm run db:test` | 四表 + 事务 + 级联删除 自检 |
 | `npm run health` | 命令行访问 /health |
+| `npm run e2e:v13` | V1.3 端到端验收（默认为确定性模型替身 + 真实文件/命令/验证） |
+| `npm run e2e:v13 -- --live` | 使用 `.env` 的真实模型服务执行 V1.3 端到端验收 |
 
 ## 数据模型
 
@@ -77,6 +79,10 @@
 | `prompt_usages` | id, prompt_id, prompt_version, prompt_name, rendered_summary, created_at |
 | `project_requirements` | id, project_id, version, goal, functional_requirements, constraints, acceptance_criteria, open_questions, status, source, prompt_id, prompt_version, model |
 | `project_architectures` | id, project_id, requirement_id, version, summary, tech_stack, modules, data_model, api, risks, status, source, prompt_id, prompt_version, model |
+| `project_workspaces` | project_id, workspace_key, template, status（V1.3） |
+| `agent_steps` / `tool_calls` | 代码 Agent 动作、参数、结果、观察（V1.3） |
+| `command_runs` / `file_changes` | 固定命令输出、退出码、文件修改 diff（V1.3） |
+| `workspace_checkpoints` / `verification_results` / `approval_requests` | 检查点、真实验证与人工审批（V1.3） |
 
 外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录、产物、需求分析与架构设计。
 
@@ -162,6 +168,20 @@
 - 计划上下文过期时保存/确认返回 `PLAN_CONTEXT_STALE`；旧计划不会被自动删除
 - 旧计划没有追溯字段时仍可保存、读取和确认，状态为 `untracked`
 
+## V1.3 代码执行与 Workspace
+
+- 每个项目拥有独立目录 `server/workspaces/project-<id>`，由路径守卫、符号链接检查和大小/数量限制保护。
+- 七个受控文件工具：`list_files` / `read_file` / `write_file` / `edit_file` / `create_file` / `delete_file` / `search_files`，全部经过 Zod 校验并记录日志。
+- 单 Agent 只返回结构化 JSON 动作；最大迭代、总超时、有限修复和取消均由后端控制；Agent 不能修改任务状态。
+- 固定命令白名单：`npm_install`（需审批）、`npm_test`、`npm_build`、`npm_check`；记录退出码、输出、耗时与超时/截断状态。
+- 独立 Verification 根据真实文件变化和真实命令退出码判定；模型声称完成无效。
+- 检查点、审批、diff、命令输出、Verification 和最终报告在页面「V1.3 代码执行工作台」展示。
+- 迁移 `008_v13_code_execution.sql` 只新增表，不改旧表；旧项目和旧数据兼容。
+- 新增主要 API：`GET /api/projects/:id/code-execution`、`POST /api/projects/:id/cancel`、`GET /api/projects/:id/approvals`、`POST /api/approvals/:id/approve|reject`、`/api/projects/:projectId/workspace/*`。
+- 详细说明、环境变量、验收方式与安全边界见 `docs/V1.3代码执行.md`。
+
+> **安全限制**：命令白名单不是操作系统沙箱。`npm test` / `build` / `check` 会执行项目脚本，脚本拥有当前系统用户的权限。只应执行可信项目；公网部署至少设置 `APP_PASSWORD`，高风险场景应放入独立容器或低权限账号。
+
 ## 计划引擎（W2）
 
 - `POST /api/projects/:id/plan/generate`：调模型生成计划（**只预览，不落库**）
@@ -191,8 +211,7 @@ netsh advfirewall firewall add rule name="AI Mate 5173" dir=in action=allow prot
 netsh advfirewall firewall add rule name="AI Mate 3001" dir=in action=allow protocol=TCP localport=3001
 ```
 
-⚠️ 安全提示：本应用**没有登录鉴权**，只建议在可信局域网内使用；不要把 5173/3001 直接暴露到公网。
-需要公网访问请用内网穿透（Cloudflare Tunnel / ngrok），并先补鉴权。
+⚠️ 安全提示：本地开发默认不启用密码；可在 `.env` 设置 `APP_PASSWORD` 后重启。公网访问请使用 HTTPS 隧道或云平台，并务必设置访问密码；同时阅读 `docs/V1.3代码执行.md` 的安全边界。
 
 ## 任务地图与工作台（W4）
 

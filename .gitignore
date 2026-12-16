@@ -41,3 +41,7 @@ downloads/
 
 # 产物导出目录
 exports/
+
+# V1.3 每个项目的独立代码工作区
+server/workspaces/
+.v13-e2e-*/

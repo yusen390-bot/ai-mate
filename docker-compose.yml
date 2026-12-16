@@ -7,6 +7,7 @@ services:
       - "3001:3001"
     environment:
       PORT: "3001"
+      WORKSPACE_ROOT: /app/server/workspaces
       MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.deepseek.com/v1}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-deepseek-chat}
@@ -16,4 +17,5 @@ services:
       - ./server/data:/app/server/data
       - ./server/exports:/app/server/exports
       - ./server/downloads:/app/server/downloads
+      - ./server/workspaces:/app/server/workspaces
     restart: unless-stopped

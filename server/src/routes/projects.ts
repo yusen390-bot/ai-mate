@@ -15,6 +15,7 @@ import { validate, validateNonEmptyBody } from '../middleware/validate.ts';
 import type { CreateProjectInput, CreateTaskInput, UpdateProjectInput } from '../schemas.ts';
 import { createProjectSchema, createTaskSchema, idParamSchema, updateProjectSchema } from '../schemas.ts';
 import { assertDependenciesValid } from '../services/taskRules.ts';
+import { removeProjectWorkspace } from '../modules/workspace/workspaceManager.ts';
 
 export const projectsRouter = Router();
 
@@ -61,7 +62,9 @@ projectsRouter.patch(
 
 projectsRouter.delete('/:id', validate(idParamSchema, 'params'), (req, res) => {
   const id = Number(req.params.id);
-  if (!deleteProject(id)) throw new AppError('PROJECT_NOT_FOUND', `项目 ${id} 不存在`, 404);
+  if (!getProject(id)) throw new AppError('PROJECT_NOT_FOUND', `项目 ${id} 不存在`, 404);
+  removeProjectWorkspace(id);
+  deleteProject(id);
   res.status(204).end();
 });
 

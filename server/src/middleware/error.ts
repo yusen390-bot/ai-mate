@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ModelError } from '../model.ts';
+import { WorkspaceError } from '../modules/workspace/workspaceManager.ts';
 
 /** 业务错误：统一携带 code / status / details */
 export class AppError extends Error {
@@ -28,6 +29,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // express.json 解析失败
   if (err instanceof SyntaxError && 'body' in err) {
     res.status(400).json({ error: { code: 'INVALID_JSON', message: '请求体不是合法 JSON' } });
+    return;
+  }
+  if (err instanceof WorkspaceError) {
+    res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
     return;
   }
   if (err instanceof ModelError) {

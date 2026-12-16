@@ -23,7 +23,7 @@ export type GeneratePlanResult = {
 };
 
 const PLAN_PROMPT_V1 = '1.0.0';
-const PLAN_PROMPT_V2 = '2.1.0';
+const PLAN_PROMPT_V2 = '3.0.0';
 
 type PlanPromptSelection = {
   version: string;

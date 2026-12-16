@@ -7,6 +7,9 @@ export const PROMPT_IDS = {
   architectureDesign: 'architecture.design',
   githubSearchQueries: 'github.search.queries',
   modelChatSelfCheck: 'model.chat.self-check',
+  codingAgent: 'coding.agent',
+  codingErrorRecovery: 'coding.error-recovery',
+  codingActionValidation: 'coding.action-validation',
 } as const;
 
 const planGenerateSystemPrompt = [
@@ -55,6 +58,26 @@ const planGenerateTraceSystemPrompt = [
   '7. 尽量让每个任务关联至少一个需求条目或架构模块；没有关联时写 []。必须确保所有功能需求和验收标准至少被一个任务覆盖。',
   '8. dependsOn 只能引用其他任务的 ref；没有依赖就写 []。',
   '9. tool 只能取 auto / report / text_check / note；不确定就写 auto。',
+  '10. 每个任务必须有具体、可检查的 acceptanceCriteria，不能写"完成即可"。',
+  '11. 涉及外部发布、删除、付费等需要人确认的任务，requiresApproval 设为 true。',
+  '12. 依赖关系必须无环；不要把无关任务串成一条长链。',
+  '13. 不要新增与已确认需求和架构无关的大规模改造，也不要引入未被架构确认的额外服务或框架。',
+].join('\n');
+
+const planGenerateV3SystemPrompt = [
+  '你是一个严谨的任务规划器。你会收到项目目标、已经确认的结构化需求和已经确认的架构设计，并为每个任务建立可追溯的需求与架构引用。',
+  '',
+  '输出要求（必须严格遵守）：',
+  '1. 只输出一个 JSON 对象。不要输出 markdown 代码块、解释或任何多余文字。',
+  '2. JSON 结构：',
+  '{"summary":"一句话说明整体思路","tasks":[{"ref":"t1","title":"任务标题","description":"具体做什么","acceptanceCriteria":"可验证的完成标准","requiresApproval":false,"tool":"auto","dependsOn":[],"requirementRefs":["F1"],"acceptanceCriteriaRefs":["A1"],"architectureModules":["模块名"]}]}',
+  '3. tasks 数量 3 到 8 个；ref 必须形如 t1、t2… 且唯一。',
+  '4. 必须覆盖已确认需求中的功能需求和验收标准，并落实架构中的模块、技术栈和接口设计。',
+  '5. 需求引用规则：functionalRequirements 数组第 1 项是 F1、第 2 项是 F2，以此类推；requirementRefs 只能使用这些 F 编号；acceptanceCriteria 数组第 1 项是 A1、第 2 项是 A2，以此类推；acceptanceCriteriaRefs 只能使用这些 A 编号。',
+  '6. architectureModules 只能使用 architectureJson.modules[].name 中真实存在的模块名。',
+  '7. 尽量让每个任务关联至少一个需求条目或架构模块；没有关联时写 []。必须确保所有功能需求和验收标准至少被一个任务覆盖。',
+  '8. dependsOn 只能引用其他任务的 ref；没有依赖就写 []。',
+  '9. tool 只能取 auto / report / text_check / note / code / test。实现或修复代码用 code，运行测试或构建验证用 test，其他不确定场景用 auto。',
   '10. 每个任务必须有具体、可检查的 acceptanceCriteria，不能写"完成即可"。',
   '11. 涉及外部发布、删除、付费等需要人确认的任务，requiresApproval 设为 true。',
   '12. 依赖关系必须无环；不要把无关任务串成一条长链。',
@@ -144,6 +167,16 @@ export const planGenerateV21Prompt = definePrompt({
   system: planGenerateTraceSystemPrompt,
   user: '项目目标：{{goal}}\n\n已确认的结构化需求：\n{{requirementJson}}\n\n已确认的架构设计：\n{{architectureJson}}\n\n请输出带任务追溯引用的计划 JSON。',
 });
+export const planGenerateV3Prompt = definePrompt({
+  id: PROMPT_IDS.planGenerate,
+  version: '3.0.0',
+  name: '计划生成（代码执行与完整追溯）',
+  description: '基于已确认的需求和架构生成可追溯、可实际执行的代码开发任务计划。',
+  variables: ['goal', 'requirementJson', 'architectureJson'],
+  schema: planContextInputSchema,
+  system: planGenerateV3SystemPrompt,
+  user: '项目目标：{{goal}}\n\n已确认的结构化需求：\n{{requirementJson}}\n\n已确认的架构设计：\n{{architectureJson}}\n\n请输出带任务追溯引用、包含 code/test 工具的可执行计划 JSON。',
+});
 export const requirementAnalyzePrompt = definePrompt({
   id: PROMPT_IDS.requirementAnalyze,
   version: '1.0.0',
@@ -187,11 +220,110 @@ export const modelChatSelfCheckPrompt = definePrompt({
   user: '{{message}}',
 });
 
+
+const codingActionJsonDescription = [
+  '你必须只返回一个 JSON 对象，不要输出 Markdown 代码块、解释或前后缀文字。',
+  '允许的 action：',
+  '1. {"action":"list_files","path":"."}',
+  '2. {"action":"read_file","path":"src/index.ts"}',
+  '3. {"action":"search_files","query":"关键词","path":"."}',
+  '4. {"action":"create_file","path":"src/new.ts","content":"文件内容"}',
+  '5. {"action":"write_file","path":"src/file.ts","content":"文件内容"}',
+  '6. {"action":"edit_file","path":"src/file.ts","oldText":"旧片段","newText":"新片段"}',
+  '7. {"action":"delete_file","path":"src/old.ts"}',
+  '8. {"action":"run_command","commandId":"npm_test"}',
+  '9. {"action":"finish","summary":"简短说明已经完成的修改"}',
+  'commandId 只能是 npm_install / npm_test / npm_build / npm_check。',
+  '路径必须是项目工作区内的相对路径；禁止绝对路径和 ..；不要自行伪造工具结果。',
+].join('\n');
+
+const codingAgentSystemPrompt = [
+  '你是一个在受控工作区内执行任务的代码 Agent。你只能通过下面定义的工具动作读取和修改项目文件。',
+  '你不能直接修改任务状态，不能自行宣布任务成功。工具执行后，后端 Verification 会根据真实文件变化和允许的构建/测试命令决定任务是否完成。',
+  codingActionJsonDescription,
+  '',
+  '工作规则：',
+  '1. 先查看工作区文件，再读取需要理解的文件。',
+  '2. 修改代码时优先使用 edit_file 做精确替换，必要时使用 create_file 或 write_file。',
+  '3. 不要读取 .env、密钥、.git 或 node_modules；不要尝试访问工作区之外的路径。',
+  '4. 不要提出任意 Shell 命令，只能使用允许的 commandId。',
+  '5. npm_install 需要人工审批；重要文件和危险操作由后端额外审批，不能绕过。',
+  '6. 每次只返回一个动作。完成修改后输出 finish；后端仍会独立验证。',
+].join('\n');
+
+const codingErrorRecoverySystemPrompt = [
+  '你是代码修复 Agent。你仍然只能通过受控工具动作工作，不能直接宣布成功。',
+  '请根据最近一次构建或测试失败输出一个 JSON 动作，优先阅读相关文件并提出最小、可验证的修复。',
+  codingActionJsonDescription,
+  '',
+  '修复时不得绕过工作区边界、审批策略或命令白名单；不要重复无效改法，失败次数由后端限制。',
+].join('\n');
+
+const codingActionValidationSystemPrompt = [
+  '你是 AI Mate 的执行结果整理助手。请只根据提供的真实任务信息、Verification 结果、命令结果和文件 diff 撰写简洁的中文执行报告。',
+  '不要改变任务状态，不要声称未经验证的成功；如果验证失败，请如实说明失败原因、修改内容和下一步建议。',
+  '报告使用 Markdown，包含：本次修改、验证命令与结果、遗留问题和人工复核提示。',
+].join('\n');
+
+const codingAgentInputSchema = z.object({
+  goal: z.string().min(1, 'goal 不能为空').max(2000),
+  taskJson: z.string().max(100000),
+  contextJson: z.string().max(150000),
+  workspaceFiles: z.string().max(200000),
+  lastObservation: z.string().max(30000),
+  errorLog: z.string().max(50000),
+  history: z.string().max(80000),
+});
+
+const codingActionValidationInputSchema = z.object({
+  taskJson: z.string().max(100000),
+  verificationJson: z.string().max(100000),
+  diffSummary: z.string().max(200000),
+  workspaceFiles: z.string().max(200000),
+});
+
+export const codingAgentPrompt = definePrompt({
+  id: PROMPT_IDS.codingAgent,
+  version: '1.0.0',
+  name: '代码执行 Agent',
+  description: '在受控工作区内根据任务逐步读取和修改代码。',
+  variables: ['goal', 'taskJson', 'contextJson', 'workspaceFiles', 'lastObservation', 'errorLog', 'history'],
+  schema: codingAgentInputSchema,
+  system: codingAgentSystemPrompt,
+  user: '项目目标：{{goal}}\n\n当前任务：{{taskJson}}\n\n需求与架构上下文：{{contextJson}}\n\n工作区文件：{{workspaceFiles}}\n\n最近观察：{{lastObservation}}\n\n最近错误：{{errorLog}}\n\n历史步骤：{{history}}\n\n请返回下一个 JSON 动作。',
+});
+
+export const codingErrorRecoveryPrompt = definePrompt({
+  id: PROMPT_IDS.codingErrorRecovery,
+  version: '1.0.0',
+  name: '代码错误修复',
+  description: '根据测试或构建失败输出受控修复动作。',
+  variables: ['goal', 'taskJson', 'contextJson', 'workspaceFiles', 'lastObservation', 'errorLog', 'history'],
+  schema: codingAgentInputSchema,
+  system: codingErrorRecoverySystemPrompt,
+  user: '项目目标：{{goal}}\n\n当前任务：{{taskJson}}\n\n需求与架构上下文：{{contextJson}}\n\n工作区文件：{{workspaceFiles}}\n\n错误信息：{{errorLog}}\n\n最近观察：{{lastObservation}}\n\n历史步骤：{{history}}\n\n请返回一个修复 JSON 动作。',
+});
+
+export const codingActionValidationPrompt = definePrompt({
+  id: PROMPT_IDS.codingActionValidation,
+  version: '1.0.0',
+  name: '代码执行结果整理',
+  description: '根据真实 Verification 结果整理最终执行报告。',
+  variables: ['taskJson', 'verificationJson', 'diffSummary', 'workspaceFiles'],
+  schema: codingActionValidationInputSchema,
+  system: codingActionValidationSystemPrompt,
+  user: '任务：{{taskJson}}\n\nVerification：{{verificationJson}}\n\n修改摘要：{{diffSummary}}\n\n工作区文件：{{workspaceFiles}}\n\n请输出最终执行报告。',
+});
+
 export const promptRegistry = new PromptRegistry();
 promptRegistry.register(planGeneratePrompt);
 promptRegistry.register(planGenerateV2Prompt);
 promptRegistry.register(planGenerateV21Prompt);
+promptRegistry.register(planGenerateV3Prompt);
 promptRegistry.register(requirementAnalyzePrompt);
 promptRegistry.register(architectureDesignPrompt);
 promptRegistry.register(githubSearchPrompt);
 promptRegistry.register(modelChatSelfCheckPrompt);
+promptRegistry.register(codingAgentPrompt);
+promptRegistry.register(codingErrorRecoveryPrompt);
+promptRegistry.register(codingActionValidationPrompt);

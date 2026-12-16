@@ -9,13 +9,25 @@ import {
   setTaskStatus,
   updateProject,
 } from '../db.ts';
-import { resolveTool, tools } from './tools.ts';
+import { getArchitecture } from '../modules/architecture/index.ts';
+import { getRequirement } from '../modules/requirement/index.ts';
+import { getOrCreateWorkspace } from '../modules/workspace/workspaceManager.ts';
+import { resolveTool, tools, type ToolResult } from './tools.ts';
 import { verifyOutput } from './verifier.ts';
 
 const running = new Set<number>();
+const controllers = new Map<number, AbortController>();
 
 export function isProjectRunning(projectId: number): boolean {
   return running.has(projectId);
+}
+
+/** 取消正在执行的代码 Agent / 固定命令。状态收尾仍由执行器统一完成。 */
+export function cancelProjectExecution(projectId: number): boolean {
+  const controller = controllers.get(projectId);
+  if (!controller) return false;
+  controller.abort();
+  return true;
 }
 
 export type RunOutcome = { ok: boolean; message: string };
@@ -23,15 +35,19 @@ export type RunOutcome = { ok: boolean; message: string };
 /**
  * 执行器：按依赖顺序执行任务，失败有限重试，遇到需审批任务则暂停。
  * 模型不参与状态控制——状态只由本文件的程序逻辑和验证器修改。
+ * V1.3 的 code/test 任务额外接入 Workspace、代码 Agent 与真实 Verification，旧任务行为不变。
  */
 export async function runProject(projectId: number): Promise<RunOutcome> {
   if (running.has(projectId)) return { ok: false, message: '项目正在执行中' };
   running.add(projectId);
+  const controller = new AbortController();
+  controllers.set(projectId, controller);
 
   try {
     for (;;) {
       const project = getProject(projectId);
       if (!project) return { ok: false, message: '项目不存在' };
+      if (controller.signal.aborted) return { ok: true, message: '项目执行已取消' };
       if (project.status !== 'running') {
         return { ok: true, message: `项目状态为 ${project.status}，停止执行` };
       }
@@ -57,18 +73,42 @@ export async function runProject(projectId: number): Promise<RunOutcome> {
           updateProject(projectId, { status: 'done' });
           return { ok: true, message: '全部任务已完成' };
         }
+        if (controller.signal.aborted) return { ok: true, message: '项目执行已取消' };
         updateProject(projectId, { status: 'failed' });
         return { ok: true, message: '没有可执行的任务（依赖未满足或任务失败）' };
       }
 
-      await executeTask(projectId, runnable[0], byId);
+      await executeTask(projectId, runnable[0], byId, controller.signal);
     }
   } finally {
     running.delete(projectId);
+    if (controllers.get(projectId) === controller) controllers.delete(projectId);
   }
 }
 
-async function executeTask(projectId: number, task: Task, byId: Map<number, Task>): Promise<void> {
+function saveToolArtifacts(projectId: number, taskId: number, result: ToolResult): void {
+  const outputs = result.artifacts?.length
+    ? result.artifacts
+    : result.artifact
+      ? [result.artifact]
+      : [];
+  for (const artifact of outputs) {
+    addArtifact({
+      taskId,
+      projectId,
+      type: artifact.type,
+      name: artifact.name,
+      content: artifact.content,
+    });
+  }
+}
+
+async function executeTask(
+  projectId: number,
+  task: Task,
+  byId: Map<number, Task>,
+  signal: AbortSignal,
+): Promise<void> {
   const attempt = task.attempts + 1;
   setTaskStatus(task.id, 'running', { attempts: attempt });
 
@@ -84,22 +124,53 @@ async function executeTask(projectId: number, task: Task, byId: Map<number, Task
 
   const toolName = resolveTool(task);
   const project = getProject(projectId);
+  const managedCodeTool = toolName === 'code' || toolName === 'test';
 
   try {
+    const workspace = managedCodeTool ? getOrCreateWorkspace(projectId) : undefined;
     const result = await tools[toolName]({
       goal: project?.goal ?? '',
       task,
       dependencyOutputs,
+      workspace,
+      runId,
+      attempt,
+      signal,
+      requirement: managedCodeTool ? getRequirement(projectId) : null,
+      architecture: managedCodeTool ? getArchitecture(projectId) : null,
     });
 
-    if (result.artifact) {
-      addArtifact({
-        taskId: task.id,
-        projectId,
-        type: result.artifact.type,
-        name: result.artifact.name,
-        content: result.artifact.content,
-      });
+    saveToolArtifacts(projectId, task.id, result);
+
+    if (managedCodeTool && result.status) {
+      if (result.status === 'cancelled' || signal.aborted) {
+        finishRun(runId, 'cancelled', result.output, result.error ?? '用户取消执行');
+        setTaskStatus(task.id, 'cancelled', { lastError: result.error ?? '用户取消执行' });
+        return;
+      }
+
+      if (result.status === 'needs_review') {
+        finishRun(runId, 'needs_review', result.output, result.error ?? null);
+        setTaskStatus(task.id, 'needs_review', { lastError: result.error ?? null });
+        if (getProject(projectId)?.status === 'running') {
+          updateProject(projectId, { status: 'awaiting_confirmation' });
+        }
+        return;
+      }
+
+      // 只有 Verification 明确通过才允许进入 succeeded，绝不采信模型自评。
+      if (result.status === 'succeeded' && result.verification?.ok === true) {
+        finishRun(runId, 'succeeded', result.output, null);
+        setTaskStatus(task.id, 'succeeded', { lastError: null });
+        return;
+      }
+
+      const issues = result.verification?.issues?.length ? result.verification.issues.join('；') : '';
+      const error = result.error || issues || result.output || '代码任务未通过验证';
+      finishRun(runId, 'failed', result.output, error);
+      if (result.noRetry) setTaskStatus(task.id, 'failed', { lastError: error });
+      else retryOrFail(task, error);
+      return;
     }
 
     const verdict = verifyOutput(toolName, result.output, task);
@@ -113,6 +184,11 @@ async function executeTask(projectId: number, task: Task, byId: Map<number, Task
     finishRun(runId, 'failed', result.output, error);
     retryOrFail(task, error);
   } catch (error) {
+    if (signal.aborted) {
+      finishRun(runId, 'cancelled', null, '用户取消执行');
+      setTaskStatus(task.id, 'cancelled', { lastError: '用户取消执行' });
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     finishRun(runId, 'failed', null, message);
     retryOrFail(task, message);

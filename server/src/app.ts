@@ -15,6 +15,7 @@ import { planRouter } from './routes/plan.ts';
 import { requirementRouter } from './routes/requirement.ts';
 import { projectsRouter } from './routes/projects.ts';
 import { tasksRouter } from './routes/tasks.ts';
+import { workspaceRouter } from './routes/workspace.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.join(here, '..', '..', 'client', 'dist');
@@ -38,6 +39,7 @@ export function createApp() {
   app.use(healthRouter);
   app.use('/api/projects/:projectId/requirement', requirementRouter);
   app.use('/api/projects/:projectId/architecture', architectureRouter);
+  app.use('/api/projects/:projectId/workspace', workspaceRouter);
   app.use('/api/projects/:projectId/plan', planRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/tasks', tasksRouter);

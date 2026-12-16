@@ -20,7 +20,12 @@ import type {
   ArchitectureModule,
   ArchitectureSource,
   ArchitectureStatus,
+  AgentStepInfo,
+  ApprovalInfo,
   Artifact,
+  CodeExecutionDetails,
+  CommandRunInfo,
+  FileChangeInfo,
   HealthResponse,
   PlanContextStatus,
   PlanCoverage,
@@ -38,6 +43,11 @@ import type {
   Task,
   TaskStats,
   TaskStatus,
+  ToolCallInfo,
+  VerificationInfo,
+  WorkspaceCheckpointInfo,
+  WorkspaceFileEntry,
+  WorkspaceInfo,
 } from '@shared/types';
 
 export {
@@ -61,7 +71,12 @@ export type {
   ArchitectureModule,
   ArchitectureSource,
   ArchitectureStatus,
+  AgentStepInfo,
+  ApprovalInfo,
   Artifact,
+  CodeExecutionDetails,
+  CommandRunInfo,
+  FileChangeInfo,
   HealthResponse,
   PlanContextStatus,
   PlanCoverage,
@@ -79,6 +94,11 @@ export type {
   Task,
   TaskStats,
   TaskStatus,
+  ToolCallInfo,
+  VerificationInfo,
+  WorkspaceCheckpointInfo,
+  WorkspaceFileEntry,
+  WorkspaceInfo,
 };
 
 // ---- UI 文案与配色（仅前端关心，放在这里）----
@@ -287,6 +307,52 @@ export const api = {
   retryTask: (taskId: number) =>
     fetch(`/api/tasks/${taskId}/retry`, { method: 'POST' }).then((res) =>
       readJson<{ task: Task; project: Project }>(res),
+    ),
+
+  // ---------- V1.3：代码执行工作台 / Workspace ----------
+  getCodeExecution: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/code-execution`).then((res) => readJson<CodeExecutionDetails>(res)),
+
+  cancelProject: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/cancel`, { method: 'POST' }).then((res) =>
+      readJson<{ cancelled: boolean; aborted: boolean; project: Project }>(res),
+    ),
+
+  approveExecutionRequest: (approvalId: number) =>
+    fetch(`/api/approvals/${approvalId}/approve`, { method: 'POST' }).then((res) =>
+      readJson<{ approval: ApprovalInfo; task: Task; project: Project }>(res),
+    ),
+
+  rejectExecutionRequest: (approvalId: number, note?: string) =>
+    fetch(`/api/approvals/${approvalId}/reject`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ note }),
+    }).then((res) => readJson<{ approval: ApprovalInfo; task: Task; project: Project }>(res)),
+
+  getWorkspace: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/workspace`).then((res) =>
+      readJson<{
+        workspace: WorkspaceInfo & { files: WorkspaceFileEntry[] };
+        checkpoints: WorkspaceCheckpointInfo[];
+      }>(res),
+    ),
+
+  readWorkspaceFile: (projectId: number, filePath: string) =>
+    fetch(`/api/projects/${projectId}/workspace/file?path=${encodeURIComponent(filePath)}`).then((res) =>
+      readJson<{ path: string; content: string; bytes: number }>(res),
+    ),
+
+  createWorkspaceCheckpoint: (projectId: number, label?: string) =>
+    fetch(`/api/projects/${projectId}/workspace/checkpoints`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ label }),
+    }).then((res) => readJson<{ checkpoint: WorkspaceCheckpointInfo }>(res)),
+
+  restoreWorkspaceCheckpoint: (projectId: number, checkpointId: number) =>
+    fetch(`/api/projects/${projectId}/workspace/checkpoints/${checkpointId}/restore`, { method: 'POST' }).then((res) =>
+      readJson<{ restored: boolean; restoredFiles: number; removedFiles: number }>(res),
     ),  // ---------- GitHub 相似项目 ----------
   getGithubSimilar: (projectId: number) =>
     fetch(`/api/projects/${projectId}/github-similar`).then((res) =>

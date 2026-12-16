@@ -720,7 +720,7 @@ export function recordRunStart(taskId: number, attempt: number, input: string): 
 
 export function finishRun(
   runId: number,
-  status: 'succeeded' | 'failed',
+  status: 'succeeded' | 'failed' | 'needs_review' | 'cancelled',
   output?: string | null,
   error?: string | null,
 ): void {
@@ -808,4 +808,22 @@ export function retryTask(id: number): void {
   getDb()
     .prepare(`UPDATE tasks SET status = 'pending', attempts = 0, last_error = NULL, updated_at = ${NOW} WHERE id = ?`)
     .run(id);
+}
+
+/** V1.3：取消项目时收尾正在运行或待审批的任务与执行记录，保留已经生成的文件和日志。 */
+export function cancelProjectWork(projectId: number): { tasks: number; runs: number } {
+  const d = getDb();
+  const tasks = d
+    .prepare(
+      "UPDATE tasks SET status = 'cancelled', last_error = '用户取消项目执行', updated_at = " + NOW +
+        " WHERE project_id = ? AND status IN ('running', 'needs_review')",
+    )
+    .run(projectId);
+  const runs = d
+    .prepare(
+      "UPDATE runs SET status = 'cancelled', error = '用户取消项目执行', finished_at = " + NOW +
+        " WHERE status = 'running' AND task_id IN (SELECT id FROM tasks WHERE project_id = ?)",
+    )
+    .run(projectId);
+  return { tasks: Number(tasks.changes), runs: Number(runs.changes) };
 }

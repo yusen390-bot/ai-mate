@@ -5,6 +5,7 @@ import type { Artifact, CreateTaskInput, PlanDraft, Project, ProjectRunInfo, Pro
 import PlanEditor from './PlanEditor';
 import TaskDetail from './TaskDetail';
 import GithubSuggestions from './GithubSuggestions';
+import CodeExecutionPanel from './CodeExecutionPanel';
 import TaskMap from './TaskMap';
 
 type Props = {
@@ -414,6 +415,8 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
       )}
 
       <GithubSuggestions projectId={project.id} goal={project.goal} />
+
+      <CodeExecutionPanel projectId={project.id} projectStatus={project.status} onProjectChanged={onProjectChanged} />
 
       {view === 'map' && <TaskMap tasks={tasks} onSelect={setSelectedTaskId} />}
 

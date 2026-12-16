@@ -192,10 +192,10 @@ describe('V1.2 P2 计划与任务追溯', () => {
     const generated = await request(app)
       .post('/api/projects/' + project.id + '/plan/generate')
       .expect(200);
-    expect(generated.body.promptVersion).toBe('2.1.0');
+    expect(generated.body.promptVersion).toBe('3.0.0');
     expect(generated.body.generation).toMatchObject({
       promptId: 'planning.plan.generate',
-      promptVersion: '2.1.0',
+      promptVersion: '3.0.0',
       model: 'mock-model',
       contextUsed: true,
       requirementId: requirement.id,
@@ -227,7 +227,7 @@ describe('V1.2 P2 计划与任务追溯', () => {
       architectureId: architecture.id,
       architectureVersion: architecture.version,
       promptId: 'planning.plan.generate',
-      promptVersion: '2.1.0',
+      promptVersion: '3.0.0',
       model: 'mock-model',
     });
 
@@ -237,7 +237,7 @@ describe('V1.2 P2 计划与任务追溯', () => {
     expect(latest?.rawOutput).toContain('"t1"');
 
     const usages = listPromptUsage(10);
-    expect(usages.some((usage) => usage.promptVersion === '2.1.0')).toBe(true);
+    expect(usages.some((usage) => usage.promptVersion === '3.0.0')).toBe(true);
   });
 
   it('拒绝不存在的需求条目、验收标准和架构模块引用，且不写入计划', async () => {

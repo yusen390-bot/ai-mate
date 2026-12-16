@@ -10,3 +10,5 @@ server/exports
 server/downloads
 .env
 *.log
+server/workspaces
+server/.v13-e2e-*

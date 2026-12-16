@@ -21,7 +21,7 @@ export type ChatResult = { content: string; model: string; usage?: unknown };
  */
 export async function chatCompletion(
   messages: ChatMessage[],
-  opts: { temperature?: number; maxTokens?: number } = {},
+  opts: { temperature?: number; maxTokens?: number; signal?: AbortSignal } = {},
 ): Promise<ChatResult> {
   if (!isModelConfigured()) {
     throw new ModelError('模型未配置：请在 .env 里填写 MODEL_API_KEY（必要时再改 MODEL_BASE_URL / MODEL_NAME）', 400);
@@ -42,9 +42,12 @@ export async function chatCompletion(
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${config.model.apiKey}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(config.model.timeoutMs),
+      signal: opts.signal
+        ? AbortSignal.any([AbortSignal.timeout(config.model.timeoutMs), opts.signal])
+        : AbortSignal.timeout(config.model.timeoutMs),
     });
   } catch (error) {
+    if (opts.signal?.aborted) throw new ModelError('模型调用已取消', 499);
     throw new ModelError(`无法连接模型服务 ${url}：${(error as Error).message}`, 502);
   }
 

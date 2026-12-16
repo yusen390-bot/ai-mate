@@ -22,8 +22,8 @@ describe('Prompt 注册表与版本管理', () => {
       expect.arrayContaining([
         expect.objectContaining({
           id: PROMPT_IDS.planGenerate,
-          latestVersion: '2.1.0',
-          versions: ['2.1.0', '2.0.0', '1.0.0'],
+          latestVersion: '3.0.0',
+          versions: ['3.0.0', '2.1.0', '2.0.0', '1.0.0'],
           variables: ['goal', 'requirementJson', 'architectureJson'],
         }),
         expect.objectContaining({
@@ -138,7 +138,7 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
     expect(rendered.messages[1]?.content).toContain('已确认的架构设计');
   });
 
-  it('计划生成 V2.1 要求输出任务级追溯引用', () => {
+  it('计划生成 V2.1 保留任务级追溯能力', () => {
     const rendered = renderPrompt(
       PROMPT_IDS.planGenerate,
       {
@@ -155,6 +155,31 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
     expect(rendered.messages[0]?.content).toContain('architectureModules');
     expect(rendered.messages[0]?.content).toContain('F1');
     expect(rendered.messages[0]?.content).toContain('A1');
+  });
+
+  it('计划生成 V3 支持 code/test 工具并保留完整追溯引用', () => {
+    const rendered = renderPrompt(
+      PROMPT_IDS.planGenerate,
+      {
+        goal: '实现一个计算器',
+        requirementJson: '{"functionalRequirements":["实现加减法"],"acceptanceCriteria":["npm test 通过"]}',
+        architectureJson: '{"modules":[{"name":"Calculator","responsibility":"计算逻辑"}],"techStack":["TypeScript"]}',
+      },
+      '3.0.0',
+    );
+    expect(rendered.version).toBe('3.0.0');
+    expect(rendered.messages[0]?.content).toContain('code / test');
+    expect(rendered.messages[0]?.content).toContain('requirementRefs');
+    expect(rendered.messages[0]?.content).toContain('architectureModules');
+  });
+
+  it('V1.3 代码执行 Prompt 三个模板均已注册', () => {
+    const ids = promptRegistry.list().map((item) => item.id);
+    expect(ids).toEqual(expect.arrayContaining([
+      PROMPT_IDS.codingAgent,
+      PROMPT_IDS.codingErrorRecovery,
+      PROMPT_IDS.codingActionValidation,
+    ]));
   });
 
   it('GitHub 搜索与模型自检保留原消息内容', () => {

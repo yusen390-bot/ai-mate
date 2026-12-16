@@ -138,14 +138,14 @@ describe('Planner 上下文联动（V1.2 P0+P1）', () => {
     });
   });
 
-  it('需求与架构都已确认时使用 planning.plan.generate@2.1.0，并保留原计划保存流程', async () => {
+  it('需求与架构都已确认时使用 planning.plan.generate@3.0.0，并保留原计划保存流程', async () => {
     const project = await createConfirmedContext(app);
     mockModel();
 
     const res = await request(app).post('/api/projects/' + project.id + '/plan/generate').expect(200);
 
     expect(res.body.promptId).toBe('planning.plan.generate');
-    expect(res.body.promptVersion).toBe('2.1.0');
+    expect(res.body.promptVersion).toBe('3.0.0');
     expect(res.body.contextUsed).toBe(true);
     expect(res.body.plan).toEqual(validPlan);
 
@@ -160,7 +160,7 @@ describe('Planner 上下文联动（V1.2 P0+P1）', () => {
     const usages = listPromptUsage(10);
     expect(usages[0]).toMatchObject({
       promptId: 'planning.plan.generate',
-      promptVersion: '2.1.0',
+      promptVersion: '3.0.0',
     });
 
     const saved = await request(app)

@@ -26,8 +26,10 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 /** 受控工具：auto = 由执行器按标题推断 */
-export const TASK_TOOLS = ['auto', 'report', 'text_check', 'note'] as const;
+export const TASK_TOOLS = ['auto', 'report', 'text_check', 'note', 'code', 'test'] as const;
 export type TaskTool = (typeof TASK_TOOLS)[number];
+export const CODE_COMMAND_IDS = ['npm_install', 'npm_test', 'npm_build', 'npm_check'] as const;
+export type CodeCommandId = (typeof CODE_COMMAND_IDS)[number];
 
 /**
  * 项目状态允许的流转（"当前 -> 允许的下一个"）。
@@ -319,4 +321,132 @@ export type ProjectPlan = {
   contextStatus: PlanContextStatus;
   contextIssues: string[];
   coverage: PlanCoverage | null;
+};
+
+// ---------------- V1.3 代码执行 ----------------
+
+export type WorkspaceInfo = {
+  id: number;
+  projectId: number;
+  workspaceKey: string;
+  template: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type WorkspaceFileEntry = { path: string; type: 'file' | 'dir'; size: number };
+
+export type WorkspaceCheckpointInfo = {
+  id: number;
+  projectId: number;
+  taskId: number | null;
+  runId: number | null;
+  label: string;
+  snapshotKey: string;
+  fileCount: number;
+  totalBytes: number;
+  createdAt: string;
+};
+
+export type AgentStepInfo = {
+  id: number;
+  taskId: number;
+  runId: number | null;
+  iteration: number;
+  promptId: string | null;
+  promptVersion: string | null;
+  actionType: string | null;
+  action: unknown;
+  status: string;
+  observation: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
+export type ToolCallInfo = {
+  id: number;
+  taskId: number;
+  runId: number | null;
+  toolName: string;
+  args: unknown;
+  status: string;
+  result: unknown;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
+export type CommandRunInfo = {
+  id: number;
+  taskId: number | null;
+  runId: number | null;
+  commandId: string;
+  command: string;
+  args: string[];
+  cwd: string | null;
+  status: string;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  truncated: boolean;
+  durationMs: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
+export type FileChangeInfo = {
+  id: number;
+  taskId: number | null;
+  runId: number | null;
+  path: string;
+  changeType: string;
+  beforeContent: string | null;
+  afterContent: string | null;
+  diff: string;
+  createdAt: string;
+};
+
+export type VerificationInfo = {
+  id: number;
+  taskId: number;
+  runId: number | null;
+  passed: boolean;
+  summary: string;
+  checks: unknown[];
+  commands: unknown[];
+  createdAt: string;
+};
+
+export type ApprovalInfo = {
+  id: number;
+  taskId: number;
+  runId: number | null;
+  toolName: string;
+  riskLevel: string;
+  summary: string;
+  args: unknown;
+  action: unknown;
+  status: string;
+  decisionNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  executedAt: string | null;
+};
+
+export type CodeExecutionDetails = {
+  projectId: number;
+  projectStatus: ProjectStatus;
+  executing: boolean;
+  currentTaskId: number | null;
+  currentTaskTitle: string | null;
+  workspace: (WorkspaceInfo & { files: WorkspaceFileEntry[] }) | null;
+  agentSteps: AgentStepInfo[];
+  toolCalls: ToolCallInfo[];
+  commandRuns: CommandRunInfo[];
+  fileChanges: FileChangeInfo[];
+  verifications: VerificationInfo[];
+  approvals: ApprovalInfo[];
+  finalReport: string | null;
 };

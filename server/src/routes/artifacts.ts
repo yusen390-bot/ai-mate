@@ -29,7 +29,15 @@ function safeBase(name: string): string {
 }
 
 function extOf(type: string): string {
-  return type === 'check' ? '.json' : '.md';
+  if (type === 'check' || type === 'test_result') return '.json';
+  if (type === 'diff') return '.diff';
+  return '.md';
+}
+
+function contentTypeOf(type: string): string {
+  if (type === 'check' || type === 'test_result') return 'application/json; charset=utf-8';
+  if (type === 'diff') return 'text/x-diff; charset=utf-8';
+  return 'text/markdown; charset=utf-8';
 }
 
 /** 挂载在 /api 下 */
@@ -56,7 +64,7 @@ artifactsRouter.get('/artifacts/:id/download', validate(idParamSchema, 'params')
   if (!a) throw new AppError('ARTIFACT_NOT_FOUND', `产物 ${req.params.id} 不存在`, 404);
 
   const filename = `${safeBase(a.name)}${extOf(a.type)}`;
-  res.setHeader('Content-Type', a.type === 'check' ? 'application/json; charset=utf-8' : 'text/markdown; charset=utf-8');
+  res.setHeader('Content-Type', contentTypeOf(a.type));
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
   res.send(a.content);
 });

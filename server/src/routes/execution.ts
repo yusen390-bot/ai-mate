@@ -1,19 +1,46 @@
 import { Router } from 'express';
 import { PROJECT_TRANSITIONS, canTransition } from '../../../shared/types.ts';
-import { approveTask, getProject, getTask, listProjectRuns, retryTask, updateProject } from '../db.ts';
+import {
+  approveTask,
+  cancelProjectWork,
+  getProject,
+  getTask,
+  listProjectRuns,
+  listTasks,
+  retryTask,
+  updateProject,
+} from '../db.ts';
+import {
+  decideApproval,
+  getApprovalRequest,
+  getLatestExecutionReport,
+  getWorkspaceRecord,
+  listAgentSteps,
+  listApprovalRequests,
+  listCommandRuns,
+  listFileChanges,
+  listToolCalls,
+  listVerificationResults,
+} from '../modules/execution/index.ts';
+import { getOrCreateWorkspace, listWorkspaceFiles } from '../modules/workspace/workspaceManager.ts';
 import { AppError } from '../middleware/error.ts';
 import { validate } from '../middleware/validate.ts';
 import { idParamSchema } from '../schemas.ts';
-import { isProjectRunning, runProject } from '../services/executor.ts';
+import { cancelProjectExecution, isProjectRunning, runProject } from '../services/executor.ts';
 
 /** 挂载在 /api 下 */
 export const executionRouter = Router();
 
+function requireProject(id: number) {
+  const project = getProject(id);
+  if (!project) throw new AppError('PROJECT_NOT_FOUND', `项目 ${id} 不存在`, 404);
+  return project;
+}
+
 /** 启动 / 继续执行（异步，立即返回 202） */
 executionRouter.post('/projects/:id/run', validate(idParamSchema, 'params'), (req, res) => {
   const id = Number(req.params.id);
-  const project = getProject(id);
-  if (!project) throw new AppError('PROJECT_NOT_FOUND', `项目 ${id} 不存在`, 404);
+  const project = requireProject(id);
   if (project.status !== 'running') {
     throw new AppError('INVALID_STATE', `项目状态「${project.status}」不能执行`, 409, { status: project.status });
   }
@@ -28,12 +55,97 @@ executionRouter.post('/projects/:id/run', validate(idParamSchema, 'params'), (re
 /** 执行日志：每次尝试的输入/输出/错误 */
 executionRouter.get('/projects/:id/runs', validate(idParamSchema, 'params'), (req, res) => {
   const id = Number(req.params.id);
-  const project = getProject(id);
-  if (!project) throw new AppError('PROJECT_NOT_FOUND', `项目 ${id} 不存在`, 404);
+  const project = requireProject(id);
   res.json({ project, runs: listProjectRuns(id), executing: isProjectRunning(id) });
 });
 
-/** 人工批准暂停的任务 → 回到 pending 并继续执行 */
+/** V1.3：代码执行工作台详情（Workspace、Agent 步骤、工具、命令、diff、验证、审批、报告） */
+executionRouter.get('/projects/:id/code-execution', validate(idParamSchema, 'params'), (req, res) => {
+  const id = Number(req.params.id);
+  const project = requireProject(id);
+  let workspace: ({ [key: string]: unknown; files: ReturnType<typeof listWorkspaceFiles> }) | null = null;
+  if (getWorkspaceRecord(id)) {
+    const current = getOrCreateWorkspace(id);
+    workspace = { ...current.record, files: listWorkspaceFiles(current) };
+  }
+  const tasks = listTasks(id);
+  const currentTask = tasks.find((task) => task.status === 'running') ?? tasks.find((task) => task.status === 'needs_review') ?? null;
+  res.json({
+    projectId: id,
+    projectStatus: project.status,
+    executing: isProjectRunning(id),
+    currentTaskId: currentTask?.id ?? null,
+    currentTaskTitle: currentTask?.title ?? null,
+    workspace,
+    agentSteps: listAgentSteps(id),
+    toolCalls: listToolCalls(id),
+    commandRuns: listCommandRuns(id),
+    fileChanges: listFileChanges(id),
+    verifications: listVerificationResults(id),
+    approvals: listApprovalRequests(id),
+    finalReport: getLatestExecutionReport(id),
+  });
+});
+
+/** V1.3：取消当前项目执行；保留工作区文件和已有日志 */
+executionRouter.post('/projects/:id/cancel', validate(idParamSchema, 'params'), (req, res) => {
+  const id = Number(req.params.id);
+  const project = requireProject(id);
+  if (project.status !== 'running' && project.status !== 'awaiting_confirmation') {
+    throw new AppError('INVALID_STATE', `项目状态「${project.status}」不能取消`, 409, { status: project.status });
+  }
+  const aborted = cancelProjectExecution(id);
+  const counts = cancelProjectWork(id);
+  const updated = updateProject(id, { status: 'cancelled' });
+  res.json({ cancelled: true, aborted, ...counts, project: updated });
+});
+
+executionRouter.get('/projects/:id/approvals', validate(idParamSchema, 'params'), (req, res) => {
+  const id = Number(req.params.id);
+  requireProject(id);
+  res.json({ approvals: listApprovalRequests(id) });
+});
+
+/** V1.3：批准代码 Agent 提出的具体动作，然后重新进入执行器执行该动作 */
+executionRouter.post('/approvals/:id/approve', validate(idParamSchema, 'params'), (req, res) => {
+  const id = Number(req.params.id);
+  const approval = getApprovalRequest(id);
+  if (!approval) throw new AppError('APPROVAL_NOT_FOUND', `审批 ${id} 不存在`, 404);
+  if (approval.status !== 'pending') {
+    throw new AppError('INVALID_STATE', `审批状态「${approval.status}」不是待处理`, 409, { status: approval.status });
+  }
+  const task = getTask(approval.taskId);
+  if (!task) throw new AppError('TASK_NOT_FOUND', `任务 ${approval.taskId} 不存在`, 404);
+  if (task.status !== 'needs_review') {
+    throw new AppError('INVALID_STATE', `任务状态「${task.status}」不是待审批`, 409, { status: task.status });
+  }
+
+  decideApproval(id, 'approved');
+  approveTask(task.id);
+
+  const project = getProject(task.projectId);
+  if (project && canTransition(PROJECT_TRANSITIONS, project.status, 'running')) {
+    updateProject(project.id, { status: 'running' });
+  }
+  void runProject(task.projectId);
+
+  res.json({ approval: getApprovalRequest(id), task: getTask(task.id), project: getProject(task.projectId) });
+});
+
+/** V1.3：拒绝某个动作；保留任务待复核，不删除工作区和历史记录 */
+executionRouter.post('/approvals/:id/reject', validate(idParamSchema, 'params'), (req, res) => {
+  const id = Number(req.params.id);
+  const approval = getApprovalRequest(id);
+  if (!approval) throw new AppError('APPROVAL_NOT_FOUND', `审批 ${id} 不存在`, 404);
+  if (approval.status !== 'pending') {
+    throw new AppError('INVALID_STATE', `审批状态「${approval.status}」不是待处理`, 409, { status: approval.status });
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 500) : '用户拒绝该动作';
+  const updated = decideApproval(id, 'rejected', note);
+  res.json({ approval: updated, task: getTask(approval.taskId), project: getProject(getTask(approval.taskId)?.projectId ?? 0) });
+});
+
+/** 人工批准暂停的任务 → 回到 pending 并继续执行（保留旧 API） */
 executionRouter.post('/tasks/:id/approve', validate(idParamSchema, 'params'), (req, res) => {
   const id = Number(req.params.id);
   const task = getTask(id);
@@ -53,12 +165,13 @@ executionRouter.post('/tasks/:id/approve', validate(idParamSchema, 'params'), (r
 
   res.json({ task: getTask(id), project: getProject(task.projectId) });
 });
+
 /** W4：失败任务重试 → 回 pending 并恢复项目执行 */
 executionRouter.post('/tasks/:id/retry', validate(idParamSchema, 'params'), (req, res) => {
   const id = Number(req.params.id);
   const task = getTask(id);
   if (!task) throw new AppError('TASK_NOT_FOUND', `任务 ${id} 不存在`, 404);
-  if (task.status !== 'failed' && task.status !== 'needs_review') {
+  if (task.status !== 'failed' && task.status !== 'needs_review' && task.status !== 'cancelled') {
     throw new AppError('INVALID_STATE', `任务状态「${task.status}」不能重试`, 409, { status: task.status });
   }
 
