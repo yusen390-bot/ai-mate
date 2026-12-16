@@ -2,6 +2,8 @@
 import {
   PROJECT_STATUSES,
   PROJECT_TRANSITIONS,
+  REQUIREMENT_SOURCES,
+  REQUIREMENT_STATUSES,
   TASK_STATUSES,
   TASK_TRANSITIONS,
   allowedNext,
@@ -15,12 +17,24 @@ import type {
   Project,
   ProjectPlan,
   ProjectStatus,
+  Requirement,
+  RequirementFields,
+  RequirementSource,
+  RequirementStatus,
   Task,
   TaskStats,
   TaskStatus,
 } from '@shared/types';
 
-export { PROJECT_STATUSES, PROJECT_TRANSITIONS, TASK_STATUSES, TASK_TRANSITIONS, allowedNext };
+export {
+  PROJECT_STATUSES,
+  PROJECT_TRANSITIONS,
+  REQUIREMENT_SOURCES,
+  REQUIREMENT_STATUSES,
+  TASK_STATUSES,
+  TASK_TRANSITIONS,
+  allowedNext,
+};
 export type {
   Artifact,
   HealthResponse,
@@ -30,6 +44,10 @@ export type {
   Project,
   ProjectPlan,
   ProjectStatus,
+  Requirement,
+  RequirementFields,
+  RequirementSource,
+  RequirementStatus,
   Task,
   TaskStats,
   TaskStatus,
@@ -53,6 +71,11 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   failed: '失败',
   needs_review: '待人工复核',
   cancelled: '已取消',
+};
+
+export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
+  draft: '待确认',
+  confirmed: '已确认',
 };
 
 export const TASK_STATUS_STYLE: Record<TaskStatus, string> = {
@@ -236,7 +259,37 @@ export const api = {
       }>(res),
     ),
 
-  artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`,  // ---------- 访问密码 ----------
+  artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`,  // ---------- 需求分析（V1.1）----------
+  getRequirement: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/requirement`).then((res) =>
+      readJson<{ projectId: number; requirement: Requirement | null }>(res),
+    ),
+
+  generateRequirement: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/requirement/generate`, { method: 'POST' }).then((res) =>
+      readJson<{
+        projectId: number;
+        requirement: Requirement;
+        model: string;
+        promptId: string;
+        promptVersion: string;
+        rawOutput: string;
+      }>(res),
+    ),
+
+  saveRequirement: (projectId: number, fields: RequirementFields) =>
+    fetch(`/api/projects/${projectId}/requirement`, {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(fields),
+    }).then((res) => readJson<{ projectId: number; requirement: Requirement }>(res)),
+
+  confirmRequirement: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/requirement/confirm`, { method: 'POST' }).then((res) =>
+      readJson<{ projectId: number; requirement: Requirement }>(res),
+    ),
+
+  // ---------- 访问密码 ----------
   login: (password: string) =>
     fetch('/api/login', { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ password }) }).then((res) =>
       readJson<{ ok: boolean; authDisabled?: boolean }>(res),

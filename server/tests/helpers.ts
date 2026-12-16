@@ -5,6 +5,7 @@ import { getDb } from '../src/db.ts';
 /** 每个用例前清空数据（外键级联会一并清掉 tasks / runs / artifacts） */
 export function resetDatabase(): void {
   getDb().exec('DELETE FROM projects');
+  getDb().exec('DELETE FROM prompt_usages');
 }
 
 export async function createProject(

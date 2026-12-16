@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from '../middleware/error.ts';
 import { chatCompletion } from '../model.ts';
+import { PROMPT_IDS, renderPromptForCall } from '../modules/prompt/index.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DOWNLOADS_DIR = path.join(here, '..', '..', 'downloads');
@@ -66,17 +67,8 @@ export async function buildQueries(goal: string): Promise<string[]> {
   };
 
   try {
-    const res = await chatCompletion(
-      [
-        {
-          role: 'system',
-          content:
-            '把用户需求转成 2~3 个 GitHub 仓库搜索关键词（英文短词，空格分隔，每行一个）。只输出关键词，不要编号和解释。',
-        },
-        { role: 'user', content: goal },
-      ],
-      { temperature: 0.2, maxTokens: 100 },
-    );
+    const prompt = renderPromptForCall(PROMPT_IDS.githubSearchQueries, { goal });
+    const res = await chatCompletion(prompt.messages, { temperature: 0.2, maxTokens: 100 });
     const lines = res.content
       .split('\n')
       .map((line) => line.replace(/^[\s\d.\-*]+/, '').trim())

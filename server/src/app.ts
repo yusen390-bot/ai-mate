@@ -11,6 +11,7 @@ import { githubRouter } from './routes/github.ts';
 import { healthRouter } from './routes/health.ts';
 import { modelRouter } from './routes/model.ts';
 import { planRouter } from './routes/plan.ts';
+import { requirementRouter } from './routes/requirement.ts';
 import { projectsRouter } from './routes/projects.ts';
 import { tasksRouter } from './routes/tasks.ts';
 
@@ -34,6 +35,7 @@ export function createApp() {
   app.use('/health', requireAuth);
 
   app.use(healthRouter);
+  app.use('/api/projects/:projectId/requirement', requirementRouter);
   app.use('/api/projects/:projectId/plan', planRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/tasks', tasksRouter);

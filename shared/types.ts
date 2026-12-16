@@ -138,6 +138,35 @@ export type HealthResponse = {
     error: string | null;
   };
 };
+// ---------------- 需求分析（V1.1）----------------
+
+export const REQUIREMENT_STATUSES = ['draft', 'confirmed'] as const;
+export type RequirementStatus = (typeof REQUIREMENT_STATUSES)[number];
+
+export const REQUIREMENT_SOURCES = ['model', 'manual'] as const;
+export type RequirementSource = (typeof REQUIREMENT_SOURCES)[number];
+
+export type RequirementFields = {
+  functionalRequirements: string[];
+  constraints: string[];
+  acceptanceCriteria: string[];
+  openQuestions: string[];
+};
+
+export type Requirement = RequirementFields & {
+  id: number;
+  projectId: number;
+  goal: string;
+  status: RequirementStatus;
+  source: RequirementSource;
+  promptId: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+};
+
 // ---------------- 计划（W2）----------------
 
 /** 模型/用户编辑阶段的任务草稿：用 ref（t1/t2…）表达任务之间的依赖 */

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { chatCompletion, listRemoteModels } from '../model.ts';
-import type { ChatMessage } from '../model.ts';
+import { PROMPT_IDS, renderPromptForCall } from '../modules/prompt/index.ts';
 import { validate } from '../middleware/validate.ts';
 import { chatSchema } from '../schemas.ts';
 
@@ -9,8 +9,8 @@ export const modelRouter = Router();
 
 modelRouter.post('/api/chat', validate(chatSchema), async (req, res) => {
   const { message } = req.body as { message: string };
-  const messages: ChatMessage[] = [{ role: 'user', content: message }];
-  const result = await chatCompletion(messages);
+  const prompt = renderPromptForCall(PROMPT_IDS.modelChatSelfCheck, { message }, { persist: false });
+  const result = await chatCompletion(prompt.messages);
   res.json({
     reply: result.content,
     model: result.model,

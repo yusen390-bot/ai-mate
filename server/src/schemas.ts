@@ -56,9 +56,23 @@ export const updateTaskSchema = z.object({
 
 // ---------- 路径参数 ----------
 export const idParamSchema = z.object({ id: z.coerce.number().int().positive('id 必须是正整数') });
+export const projectIdParamSchema = z.object({ projectId: z.coerce.number().int().positive('projectId 必须是正整数') });
 
 // ---------- 模型自检 ----------
 export const chatSchema = z.object({ message: z.string().trim().min(1, 'message 不能为空').max(4000) });
+
+
+// ---------- Requirement（V1.1）----------
+const requirementItemField = z.string().trim().min(1, '需求条目不能为空').max(1000, '单条需求最长 1000 字');
+
+export const requirementFieldsSchema = z.object({
+  functionalRequirements: z.array(requirementItemField).min(1, '至少包含 1 条功能需求').max(30, '功能需求最多 30 条'),
+  constraints: z.array(requirementItemField).max(30, '约束条件最多 30 条').default([]),
+  acceptanceCriteria: z.array(requirementItemField).min(1, '至少包含 1 条验收标准').max(30, '验收标准最多 30 条'),
+  openQuestions: z.array(requirementItemField).max(30, '待确认问题最多 30 条').default([]),
+});
+
+export type RequirementFieldsInput = z.input<typeof requirementFieldsSchema>;
 
 // 注意：用 z.input 而不是 z.infer —— 带 .default() 的字段在调用方可以省略，
 // 默认值由 validate 中间件（API 入口）或 db 层补齐。

@@ -65,7 +65,7 @@
 | `npm run db:test` | 四表 + 事务 + 级联删除 自检 |
 | `npm run health` | 命令行访问 /health |
 
-## 数据模型（四张表）
+## 数据模型
 
 | 表 | 关键字段 |
 |---|---|
@@ -73,8 +73,11 @@
 | `tasks` | id, project_id, title, description, status, dependencies(JSON), plan_version, order_index, requires_approval, acceptance_criteria, attempts, max_attempts, last_error |
 | `runs` | id, task_id, attempt, status, input, output, error, started_at, finished_at |
 | `artifacts` | id, task_id, project_id, type, name, content |
+| `plan_versions` | id, project_id, version, source, summary, raw_output |
+| `prompt_usages` | id, prompt_id, prompt_version, prompt_name, rendered_summary, created_at |
+| `project_requirements` | id, project_id, goal, functional_requirements, constraints, acceptance_criteria, open_questions, status, source, prompt_id, prompt_version, model |
 
-外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录与产物。
+外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录、产物与需求分析。
 
 ## API
 
@@ -87,6 +90,9 @@
 | GET / PATCH / DELETE | `/api/tasks/:id` | 任务详情（含 runs）/ 修改 / 删除 |
 | GET | `/api/projects/:id/artifacts` | 项目产物 |
 | POST | `/api/chat` · GET `/api/models` | 模型连通性自检（不写数据库） |
+| GET / PUT | `/api/projects/:id/requirement` | 查看 / 保存结构化需求 |
+| POST | `/api/projects/:id/requirement/generate` | 调用模型生成并保存需求草稿 |
+| POST | `/api/projects/:id/requirement/confirm` | 确认需求 |
 
 错误统一为：`{ "error": { "code": "...", "message": "...", "details": [...] } }`
 
@@ -117,6 +123,23 @@
 - 已执行版本记录在 `schema_version` 表，启动时自动补齐（幂等）
 - `/health` 的 `db.schemaVersion` 可查看当前版本
 - **新增/修改表结构必须写迁移文件，不要直接改 `db.ts`**
+
+## Prompt 模块（V1.1）
+
+- 统一位置：`server/src/modules/prompt/`
+- 内置 Prompt：`planning.plan.generate`、`requirement.analyze`、`github.search.queries`、`model.chat.self-check`（当前均为 `1.0.0`）
+- 模板变量使用 `{{variable}}`，由 Zod 校验；同一 ID 支持多版本，默认选择最高版本
+- 实际模型调用记录到 `prompt_usages`；`/api/chat` 保持“不写数据库”，只输出日志
+- 详细说明：`docs/Prompt模块.md`
+
+## Requirement 需求分析（V1.1）
+
+- 结构化字段：项目目标、功能需求、约束条件、验收标准、待确认问题
+- `requirement.analyze@1.0.0` 生成结果经 Zod 校验后保存到 `project_requirements`，并记录 Prompt 版本与模型名
+- 编辑需求会重置为待确认；确认后 `status = confirmed` 并记录确认时间
+- 前端入口：顶部「需求」标签页；可生成、手工编辑、保存草稿、确认需求
+- 详细说明：`docs/Requirement模块.md`
+
 ## 计划引擎（W2）
 
 - `POST /api/projects/:id/plan/generate`：调模型生成计划（**只预览，不落库**）
