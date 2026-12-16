@@ -2,6 +2,11 @@ import type { Architecture, PlanDraft, Requirement } from '../../../shared/types
 import { chatCompletion } from '../model.ts';
 import { PROMPT_IDS, renderPromptForCall } from '../modules/prompt/index.ts';
 import { parsePlanOutput } from './planRules.ts';
+import {
+  serializeArchitectureContext,
+  serializeRequirementContext,
+  validatePlanTraceability,
+} from './planTraceability.ts';
 
 export type PlanGenerationContext = {
   requirement: Requirement;
@@ -18,7 +23,7 @@ export type GeneratePlanResult = {
 };
 
 const PLAN_PROMPT_V1 = '1.0.0';
-const PLAN_PROMPT_V2 = '2.0.0';
+const PLAN_PROMPT_V2 = '2.1.0';
 
 type PlanPromptSelection = {
   version: string;
@@ -31,41 +36,6 @@ function hasConfirmedContext(context?: PlanGenerationContext): context is PlanGe
     context &&
       context.requirement.status === 'confirmed' &&
       context.architecture.status === 'confirmed',
-  );
-}
-
-function serializeRequirementContext(requirement: Requirement): string {
-  return JSON.stringify(
-    {
-      id: requirement.id,
-      status: requirement.status,
-      goal: requirement.goal,
-      functionalRequirements: requirement.functionalRequirements,
-      constraints: requirement.constraints,
-      acceptanceCriteria: requirement.acceptanceCriteria,
-      openQuestions: requirement.openQuestions,
-    },
-    null,
-    2,
-  );
-}
-
-function serializeArchitectureContext(architecture: Architecture): string {
-  return JSON.stringify(
-    {
-      id: architecture.id,
-      status: architecture.status,
-      version: architecture.version,
-      requirementId: architecture.requirementId,
-      summary: architecture.summary,
-      techStack: architecture.techStack,
-      modules: architecture.modules,
-      dataModel: architecture.dataModel,
-      api: architecture.api,
-      risks: architecture.risks,
-    },
-    null,
-    2,
   );
 }
 
@@ -91,10 +61,9 @@ function selectPlanPrompt(goal: string, context?: PlanGenerationContext): PlanPr
 
 /**
  * 调模型生成计划（只生成，不落库）。
- * 有已确认的 Requirement + Architecture 时使用 V2 Prompt；
+ * 有已确认的 Requirement + Architecture 时使用 V2 上下文 Prompt；
  * 否则保留 V1 Prompt，兼容旧项目和旧计划。
- * 失败（超时 / 网络 / 非法输出）自动重试一次，仍失败则抛出原错误，
- * 由 errorHandler 转成 502/422 结构化响应，服务不崩。
+ * 失败（超时 / 网络 / 非法输出 / 非法追溯引用）自动重试一次。
  */
 export async function generatePlan(
   goal: string,
@@ -110,6 +79,7 @@ export async function generatePlan(
       });
       const result = await chatCompletion(prompt.messages, { temperature: 0.2, maxTokens: 2000 });
       const plan = parsePlanOutput(result.content);
+      validatePlanTraceability(plan, hasConfirmedContext(context) ? context : null);
       return {
         plan,
         model: result.model,

@@ -70,6 +70,27 @@ export default function TaskDetail({ task, runs, artifacts, onClose, onRetry, on
         </div>
       </dl>
 
+      {(task.requirementRefs.length > 0 || task.acceptanceCriteriaRefs.length > 0 || task.architectureModules.length > 0) && (
+        <div className="mt-3 flex flex-wrap items-center gap-1 text-[11px]">
+          <span className="text-slate-500">追溯：</span>
+          {task.requirementRefs.map((ref) => (
+            <span key={`req-${ref}`} className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-300">
+              {ref}
+            </span>
+          ))}
+          {task.acceptanceCriteriaRefs.map((ref) => (
+            <span key={`acc-${ref}`} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
+              {ref}
+            </span>
+          ))}
+          {task.architectureModules.map((module) => (
+            <span key={`mod-${module}`} className="rounded bg-indigo-500/10 px-1.5 py-0.5 text-indigo-300">
+              {module}
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="mt-3 flex flex-wrap gap-2">
         {task.status === 'needs_review' && task.requiresApproval && (
           <button

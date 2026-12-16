@@ -129,6 +129,9 @@ export default function TaskBoard({ project, onProjectChanged }: Props) {
         requiresApproval: task.requiresApproval,
         tool: task.tool,
         dependsOn: task.dependencies.map((id) => refById.get(id)).filter((ref): ref is string => Boolean(ref)),
+        requirementRefs: task.requirementRefs,
+        acceptanceCriteriaRefs: task.acceptanceCriteriaRefs,
+        architectureModules: task.architectureModules,
       })),
     };
   }

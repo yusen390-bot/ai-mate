@@ -9,6 +9,7 @@ import { getDb } from '../../db.ts';
 type RequirementRow = {
   id: number;
   project_id: number;
+  version: number;
   goal: string;
   functional_requirements: string;
   constraints: string;
@@ -45,6 +46,7 @@ function toRequirement(row: RequirementRow): Requirement {
   return {
     id: row.id,
     projectId: row.project_id,
+    version: row.version,
     goal: row.goal,
     functionalRequirements: parseStringArray(row.functional_requirements),
     constraints: parseStringArray(row.constraints),
@@ -92,6 +94,7 @@ export function saveGeneratedRequirement(
         'prompt_version = excluded.prompt_version, ' +
         'model = excluded.model, ' +
         'confirmed_at = NULL, ' +
+        'version = project_requirements.version + 1, ' +
         'updated_at = ' + NOW,
     )
     .run(
@@ -123,6 +126,7 @@ export function saveManualRequirement(projectId: number, goal: string, fields: R
         "status = 'draft', " +
         "source = 'manual', " +
         'confirmed_at = NULL, ' +
+        'version = project_requirements.version + 1, ' +
         'updated_at = ' + NOW,
     )
     .run(

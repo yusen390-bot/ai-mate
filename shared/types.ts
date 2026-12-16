@@ -94,6 +94,9 @@ export type Task = {
   approved: boolean;
   tool: TaskTool;
   acceptanceCriteria: string;
+  requirementRefs: string[];
+  acceptanceCriteriaRefs: string[];
+  architectureModules: string[];
   attempts: number;
   maxAttempts: number;
   lastError: string | null;
@@ -156,6 +159,7 @@ export type RequirementFields = {
 export type Requirement = RequirementFields & {
   id: number;
   projectId: number;
+  version: number;
   goal: string;
   status: RequirementStatus;
   source: RequirementSource;
@@ -230,6 +234,12 @@ export type PlanTaskDraft = {
   requiresApproval: boolean;
   tool: TaskTool;
   dependsOn: string[];
+  /** 需求功能条目引用，例如 F1、F2 */
+  requirementRefs?: string[];
+  /** 需求验收标准引用，例如 A1、A2 */
+  acceptanceCriteriaRefs?: string[];
+  /** 架构模块名称，必须存在于对应 Architecture.modules */
+  architectureModules?: string[];
 };
 
 export type PlanDraft = {
@@ -237,7 +247,53 @@ export type PlanDraft = {
   tasks: PlanTaskDraft[];
 };
 
+export type PlanGenerationMeta = {
+  promptId: string;
+  promptVersion: string;
+  model: string;
+  rawOutput: string;
+  contextUsed: boolean;
+  requirementId: number | null;
+  requirementVersion: number | null;
+  architectureId: number | null;
+  architectureVersion: number | null;
+};
+
+export type PlanSaveRequest = PlanDraft & {
+  generation?: PlanGenerationMeta;
+};
+
 export type PlanVersionSource = 'model' | 'manual';
+
+export type PlanContextStatus = 'current' | 'stale' | 'untracked';
+
+export type PlanCoverageItem = {
+  ref: string;
+  text: string;
+};
+
+export type PlanCoverage = {
+  requirementId: number | null;
+  architectureId: number | null;
+  requirementVersion: number | null;
+  architectureVersion: number | null;
+  functionalRequirements: {
+    total: number;
+    covered: number;
+    missing: PlanCoverageItem[];
+  };
+  acceptanceCriteria: {
+    total: number;
+    covered: number;
+    missing: PlanCoverageItem[];
+  };
+  architectureModules: {
+    total: number;
+    covered: number;
+    missing: string[];
+  };
+  complete: boolean;
+};
 
 export type PlanVersionInfo = {
   id: number;
@@ -246,6 +302,13 @@ export type PlanVersionInfo = {
   source: PlanVersionSource;
   summary: string;
   createdAt: string;
+  requirementId: number | null;
+  requirementVersion: number | null;
+  architectureId: number | null;
+  architectureVersion: number | null;
+  promptId: string | null;
+  promptVersion: string | null;
+  model: string | null;
 };
 
 export type ProjectPlan = {
@@ -253,4 +316,7 @@ export type ProjectPlan = {
   version: number;
   tasks: Task[];
   versions: PlanVersionInfo[];
+  contextStatus: PlanContextStatus;
+  contextIssues: string[];
+  coverage: PlanCoverage | null;
 };

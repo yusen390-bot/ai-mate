@@ -133,6 +133,9 @@ type TaskRow = {
   approved: number;
   tool: string;
   acceptance_criteria: string;
+  requirement_refs: string;
+  acceptance_criteria_refs: string;
+  architecture_modules: string;
   attempts: number;
   max_attempts: number;
   last_error: string | null;
@@ -144,6 +147,15 @@ function parseDependencies(raw: string): number[] {
   try {
     const value = JSON.parse(raw);
     return Array.isArray(value) ? value.filter((n): n is number => Number.isInteger(n)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseStringList(raw: string): string[] {
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
   } catch {
     return [];
   }
@@ -163,6 +175,9 @@ function toTask(row: TaskRow): Task {
     approved: row.approved === 1,
     tool: row.tool as TaskTool,
     acceptanceCriteria: row.acceptance_criteria,
+    requirementRefs: parseStringList(row.requirement_refs),
+    acceptanceCriteriaRefs: parseStringList(row.acceptance_criteria_refs),
+    architectureModules: parseStringList(row.architecture_modules),
     attempts: row.attempts,
     maxAttempts: row.max_attempts,
     lastError: row.last_error,
@@ -268,8 +283,9 @@ export function createTask(projectId: number, input: CreateTaskInput): Task {
     .prepare(
       `INSERT INTO tasks
          (project_id, title, description, status, dependencies, plan_version,
-          order_index, requires_approval, acceptance_criteria, max_attempts, tool)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          order_index, requires_approval, acceptance_criteria, max_attempts, tool,
+          requirement_refs, acceptance_criteria_refs, architecture_modules)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       projectId,
@@ -283,6 +299,9 @@ export function createTask(projectId: number, input: CreateTaskInput): Task {
       input.acceptanceCriteria ?? '',
       input.maxAttempts ?? 3,
       input.tool ?? 'auto',
+      JSON.stringify(input.requirementRefs ?? []),
+      JSON.stringify(input.acceptanceCriteriaRefs ?? []),
+      JSON.stringify(input.architectureModules ?? []),
     );
   return getTask(Number(info.lastInsertRowid))!;
 }
@@ -297,7 +316,8 @@ export function updateTask(id: number, patch: UpdateTaskInput): Task | null {
   getDb()
     .prepare(
       `UPDATE tasks SET title = ?, description = ?, status = ?, dependencies = ?, plan_version = ?,
-              order_index = ?, requires_approval = ?, acceptance_criteria = ?, max_attempts = ?, tool = ?, updated_at = ${NOW}
+              order_index = ?, requires_approval = ?, acceptance_criteria = ?, max_attempts = ?, tool = ?,
+              requirement_refs = ?, acceptance_criteria_refs = ?, architecture_modules = ?, updated_at = ${NOW}
         WHERE id = ?`,
     )
     .run(
@@ -311,6 +331,9 @@ export function updateTask(id: number, patch: UpdateTaskInput): Task | null {
       patch.acceptanceCriteria ?? existing.acceptance_criteria,
       patch.maxAttempts ?? existing.max_attempts,
       patch.tool ?? existing.tool,
+      patch.requirementRefs !== undefined ? JSON.stringify(patch.requirementRefs) : existing.requirement_refs,
+      patch.acceptanceCriteriaRefs !== undefined ? JSON.stringify(patch.acceptanceCriteriaRefs) : existing.acceptance_criteria_refs,
+      patch.architectureModules !== undefined ? JSON.stringify(patch.architectureModules) : existing.architecture_modules,
       id,
     );
   return getTask(id);
@@ -420,12 +443,21 @@ type PlanVersionRow = {
   source: string;
   summary: string;
   created_at: string;
+  requirement_id: number | null;
+  requirement_version: number | null;
+  architecture_id: number | null;
+  architecture_version: number | null;
+  prompt_id: string | null;
+  prompt_version: string | null;
+  model: string | null;
 };
 
 export function listPlanVersions(projectId: number): PlanVersionInfo[] {
   const rows = getDb()
     .prepare(
-      `SELECT id, project_id, version, source, summary, created_at
+      `SELECT id, project_id, version, source, summary, created_at,
+              requirement_id, requirement_version, architecture_id, architecture_version,
+              prompt_id, prompt_version, model
          FROM plan_versions WHERE project_id = ? ORDER BY version DESC`,
     )
     .all(projectId) as PlanVersionRow[];
@@ -437,9 +469,68 @@ export function listPlanVersions(projectId: number): PlanVersionInfo[] {
     source: row.source as PlanVersionSource,
     summary: row.summary,
     createdAt: row.created_at,
+    requirementId: row.requirement_id,
+    requirementVersion: row.requirement_version,
+    architectureId: row.architecture_id,
+    architectureVersion: row.architecture_version,
+    promptId: row.prompt_id,
+    promptVersion: row.prompt_version,
+    model: row.model,
   }));
 }
 
+export type LatestPlanContext = {
+  version: number;
+  requirementId: number | null;
+  requirementVersion: number | null;
+  architectureId: number | null;
+  architectureVersion: number | null;
+  promptId: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  rawOutput: string | null;
+  requirementSnapshot: string | null;
+  architectureSnapshot: string | null;
+};
+
+/** 读取最新计划版本保存的上下文元数据与快照（供追溯、过期检查和覆盖度计算） */
+export function getLatestPlanContext(projectId: number): LatestPlanContext | null {
+  const row = getDb()
+    .prepare(
+      `SELECT version, requirement_id, requirement_version, architecture_id, architecture_version,
+              prompt_id, prompt_version, model, raw_output, requirement_snapshot, architecture_snapshot
+         FROM plan_versions WHERE project_id = ? ORDER BY version DESC LIMIT 1`,
+    )
+    .get(projectId) as
+    | {
+        version: number;
+        requirement_id: number | null;
+        requirement_version: number | null;
+        architecture_id: number | null;
+        architecture_version: number | null;
+        prompt_id: string | null;
+        prompt_version: string | null;
+        model: string | null;
+        raw_output: string | null;
+        requirement_snapshot: string | null;
+        architecture_snapshot: string | null;
+      }
+    | undefined;
+  if (!row) return null;
+  return {
+    version: row.version,
+    requirementId: row.requirement_id,
+    requirementVersion: row.requirement_version,
+    architectureId: row.architecture_id,
+    architectureVersion: row.architecture_version,
+    promptId: row.prompt_id,
+    promptVersion: row.prompt_version,
+    model: row.model,
+    rawOutput: row.raw_output,
+    requirementSnapshot: row.requirement_snapshot,
+    architectureSnapshot: row.architecture_snapshot,
+  };
+}
 /** 当前计划 = 最新版本的任务 + 历史版本列表 */
 export function getPlan(projectId: number): { version: number; tasks: Task[]; versions: PlanVersionInfo[] } {
   const versions = listPlanVersions(projectId);
@@ -453,17 +544,32 @@ export function getPlan(projectId: number): { version: number; tasks: Task[]; ve
   return { version, tasks: rows.map(toTask), versions };
 }
 
+export type SavePlanOptions = {
+  source: PlanVersionSource;
+  rawOutput?: string | null;
+  requirementId?: number | null;
+  requirementVersion?: number | null;
+  architectureId?: number | null;
+  architectureVersion?: number | null;
+  requirementSnapshot?: string | null;
+  architectureSnapshot?: string | null;
+  promptId?: string | null;
+  promptVersion?: string | null;
+  model?: string | null;
+};
+
 /**
  * 保存计划（事务）：
  * - 版本号 = 已有最大版本 + 1
  * - 只清理"还没执行过"的旧任务（attempts=0 且 pending）
  * - ref -> 真实 task id 映射后写入 dependencies
+ * - 保存计划级上下文、Prompt 追溯信息与任务级引用
  * - 项目状态置为 awaiting_confirmation（确认前不会执行）
  */
 export function savePlan(
   projectId: number,
   plan: PlanDraft,
-  opts: { source: PlanVersionSource; rawOutput?: string | null },
+  opts: SavePlanOptions,
 ): { version: number; tasks: Task[] } {
   const d = getDb();
 
@@ -479,11 +585,52 @@ export function savePlan(
       .get(projectId, projectId) as { v: number };
     const version = Number(row?.v ?? 0) + 1;
 
+    const latest = d
+      .prepare(
+        `SELECT requirement_id, requirement_version, architecture_id, architecture_version,
+                requirement_snapshot, architecture_snapshot
+           FROM plan_versions WHERE project_id = ? ORDER BY version DESC LIMIT 1`,
+      )
+      .get(projectId) as
+      | {
+          requirement_id: number | null;
+          requirement_version: number | null;
+          architecture_id: number | null;
+          architecture_version: number | null;
+          requirement_snapshot: string | null;
+          architecture_snapshot: string | null;
+        }
+      | undefined;
+
+    const requirementId =
+      opts.requirementId === undefined ? (latest?.requirement_id ?? null) : opts.requirementId;
+    const requirementVersion =
+      opts.requirementVersion === undefined
+        ? (latest?.requirement_version ?? null)
+        : opts.requirementVersion;
+    const architectureId =
+      opts.architectureId === undefined ? (latest?.architecture_id ?? null) : opts.architectureId;
+    const architectureVersion =
+      opts.architectureVersion === undefined
+        ? (latest?.architecture_version ?? null)
+        : opts.architectureVersion;
+    const requirementSnapshot =
+      opts.requirementSnapshot === undefined
+        ? (latest?.requirement_snapshot ?? null)
+        : opts.requirementSnapshot;
+    const architectureSnapshot =
+      opts.architectureSnapshot === undefined
+        ? (latest?.architecture_snapshot ?? null)
+        : opts.architectureSnapshot;
+
     d.prepare(`DELETE FROM tasks WHERE project_id = ? AND attempts = 0 AND status = 'pending'`).run(projectId);
 
     const insert = d.prepare(
-      `INSERT INTO tasks (project_id, title, description, status, dependencies, plan_version, order_index, requires_approval, acceptance_criteria)
-       VALUES (?, ?, ?, 'pending', '[]', ?, ?, ?, ?)`,
+      `INSERT INTO tasks
+         (project_id, title, description, status, dependencies, plan_version,
+          order_index, requires_approval, acceptance_criteria,
+          requirement_refs, acceptance_criteria_refs, architecture_modules)
+       VALUES (?, ?, ?, 'pending', '[]', ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     const ids = new Map<string, number>();
@@ -496,6 +643,9 @@ export function savePlan(
         index,
         task.requiresApproval ? 1 : 0,
         task.acceptanceCriteria,
+        JSON.stringify(task.requirementRefs ?? []),
+        JSON.stringify(task.acceptanceCriteriaRefs ?? []),
+        JSON.stringify(task.architectureModules ?? []),
       );
       ids.set(task.ref, Number(info.lastInsertRowid));
     });
@@ -507,12 +657,27 @@ export function savePlan(
       setDeps.run(JSON.stringify(deps), taskId);
     }
 
-    d.prepare('INSERT INTO plan_versions (project_id, version, source, summary, raw_output) VALUES (?, ?, ?, ?, ?)').run(
+    d.prepare(
+      `INSERT INTO plan_versions
+         (project_id, version, source, summary, raw_output,
+          requirement_id, requirement_version, architecture_id, architecture_version,
+          prompt_id, prompt_version, model, requirement_snapshot, architecture_snapshot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
       projectId,
       version,
       opts.source,
       plan.summary,
       opts.rawOutput ?? null,
+      requirementId,
+      requirementVersion,
+      architectureId,
+      architectureVersion,
+      opts.promptId ?? null,
+      opts.promptVersion ?? null,
+      opts.model ?? null,
+      requirementSnapshot,
+      architectureSnapshot,
     );
 
     d.prepare(`UPDATE projects SET status = 'awaiting_confirmation', updated_at = ${NOW} WHERE id = ?`).run(projectId);
@@ -520,6 +685,7 @@ export function savePlan(
     return { version, tasks: listTasks(projectId) };
   });
 }
+
 // ---------------------------------------------------------------------------
 // 执行引擎（W3）
 // ---------------------------------------------------------------------------

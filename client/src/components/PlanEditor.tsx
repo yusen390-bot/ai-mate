@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import type { PlanDraft, PlanTaskDraft, Project } from '../api';
+import type { PlanDraft, PlanGenerationMeta, PlanTaskDraft, Project } from '../api';
 
 type Props = {
   project: Project;
@@ -14,8 +14,16 @@ const inputClass =
 const smallInputClass =
   'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 outline-none focus:border-sky-500';
 
+function parseTraceList(value: string): string[] {
+  return value
+    .split(/[,\n，]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export default function PlanEditor({ project, initialPlan, onSaved, onClose }: Props) {
   const [plan, setPlan] = useState<PlanDraft | null>(initialPlan);
+  const [generation, setGeneration] = useState<PlanGenerationMeta | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +34,7 @@ export default function PlanEditor({ project, initialPlan, onSaved, onClose }: P
     try {
       const res = await api.generatePlan(project.id);
       setPlan(res.plan);
+      setGeneration(res.generation);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -59,6 +68,9 @@ export default function PlanEditor({ project, initialPlan, onSaved, onClose }: P
             requiresApproval: false,
             tool: 'auto',
             dependsOn: [],
+            requirementRefs: [],
+            acceptanceCriteriaRefs: [],
+            architectureModules: [],
           },
         ],
       };
@@ -83,7 +95,7 @@ export default function PlanEditor({ project, initialPlan, onSaved, onClose }: P
     setSaving(true);
     setError(null);
     try {
-      await api.savePlan(project.id, plan);
+      await api.savePlan(project.id, plan, generation ?? undefined);
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -214,6 +226,26 @@ export default function PlanEditor({ project, initialPlan, onSaved, onClose }: P
               value={task.description}
               onChange={(e) => patchTask(index, { description: e.target.value })}
             />
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              <input
+                className={smallInputClass}
+                placeholder="需求引用（如 F1,F2）"
+                value={(task.requirementRefs ?? []).join(',')}
+                onChange={(e) => patchTask(index, { requirementRefs: parseTraceList(e.target.value) })}
+              />
+              <input
+                className={smallInputClass}
+                placeholder="验收标准引用（如 A1）"
+                value={(task.acceptanceCriteriaRefs ?? []).join(',')}
+                onChange={(e) => patchTask(index, { acceptanceCriteriaRefs: parseTraceList(e.target.value) })}
+              />
+              <input
+                className={smallInputClass}
+                placeholder="架构模块（逗号分隔）"
+                value={(task.architectureModules ?? []).join(',')}
+                onChange={(e) => patchTask(index, { architectureModules: parseTraceList(e.target.value) })}
+              />
+            </div>
           </div>
         ))}
       </div>

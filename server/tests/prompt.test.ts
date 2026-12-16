@@ -22,8 +22,8 @@ describe('Prompt 注册表与版本管理', () => {
       expect.arrayContaining([
         expect.objectContaining({
           id: PROMPT_IDS.planGenerate,
-          latestVersion: '2.0.0',
-          versions: ['2.0.0', '1.0.0'],
+          latestVersion: '2.1.0',
+          versions: ['2.1.0', '2.0.0', '1.0.0'],
           variables: ['goal', 'requirementJson', 'architectureJson'],
         }),
         expect.objectContaining({
@@ -136,6 +136,25 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
     expect(rendered.messages[1]?.content).toContain('生成技术主题报告');
     expect(rendered.messages[1]?.content).toContain('ReportService');
     expect(rendered.messages[1]?.content).toContain('已确认的架构设计');
+  });
+
+  it('计划生成 V2.1 要求输出任务级追溯引用', () => {
+    const rendered = renderPrompt(
+      PROMPT_IDS.planGenerate,
+      {
+        goal: '整理一份报告',
+        requirementJson: '{"functionalRequirements":["生成技术主题报告"],"acceptanceCriteria":["包含可验证结论"]}',
+        architectureJson: '{"modules":[{"name":"ReportService","responsibility":"生成报告"}],"techStack":["React","Express","SQLite"]}',
+      },
+      '2.1.0',
+    );
+
+    expect(rendered.version).toBe('2.1.0');
+    expect(rendered.messages[0]?.content).toContain('requirementRefs');
+    expect(rendered.messages[0]?.content).toContain('acceptanceCriteriaRefs');
+    expect(rendered.messages[0]?.content).toContain('architectureModules');
+    expect(rendered.messages[0]?.content).toContain('F1');
+    expect(rendered.messages[0]?.content).toContain('A1');
   });
 
   it('GitHub 搜索与模型自检保留原消息内容', () => {

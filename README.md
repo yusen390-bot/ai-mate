@@ -70,12 +70,12 @@
 | 表 | 关键字段 |
 |---|---|
 | `projects` | id, title, goal, status |
-| `tasks` | id, project_id, title, description, status, dependencies(JSON), plan_version, order_index, requires_approval, acceptance_criteria, attempts, max_attempts, last_error |
+| `tasks` | id, project_id, title, description, status, dependencies(JSON), plan_version, order_index, requires_approval, acceptance_criteria, requirement_refs, acceptance_criteria_refs, architecture_modules, attempts, max_attempts, last_error |
 | `runs` | id, task_id, attempt, status, input, output, error, started_at, finished_at |
 | `artifacts` | id, task_id, project_id, type, name, content |
-| `plan_versions` | id, project_id, version, source, summary, raw_output |
+| `plan_versions` | id, project_id, version, source, summary, raw_output, requirement_id, requirement_version, architecture_id, architecture_version, prompt_id, prompt_version, model, requirement_snapshot, architecture_snapshot |
 | `prompt_usages` | id, prompt_id, prompt_version, prompt_name, rendered_summary, created_at |
-| `project_requirements` | id, project_id, goal, functional_requirements, constraints, acceptance_criteria, open_questions, status, source, prompt_id, prompt_version, model |
+| `project_requirements` | id, project_id, version, goal, functional_requirements, constraints, acceptance_criteria, open_questions, status, source, prompt_id, prompt_version, model |
 | `project_architectures` | id, project_id, requirement_id, version, summary, tech_stack, modules, data_model, api, risks, status, source, prompt_id, prompt_version, model |
 
 外键 `ON DELETE CASCADE`：删除项目会级联删除其任务、执行记录、产物、需求分析与架构设计。
@@ -131,8 +131,8 @@
 ## Prompt 模块（V1.1）
 
 - 统一位置：`server/src/modules/prompt/`
-- 内置 Prompt：`planning.plan.generate`（v1 回退 / v2 上下文）、`requirement.analyze`、`architecture.design`、`github.search.queries`、`model.chat.self-check`
-- Planner 联动：`planRouter` 读取已确认的 Requirement 和 Architecture；二者均为 `confirmed` 时使用 `planning.plan.generate@2.0.0`，否则回退 `1.0.0`，每次调用写入 `prompt_usages`
+- 内置 Prompt：`planning.plan.generate`（v1 回退 / v2.0 兼容 / v2.1 完整追溯）、`requirement.analyze`、`architecture.design`、`github.search.queries`、`model.chat.self-check`
+- Planner 联动：`planRouter` 读取已确认的 Requirement 和 Architecture；二者均为 `confirmed` 时使用 `planning.plan.generate@2.1.0`，否则回退 `1.0.0`，每次调用写入 `prompt_usages`
 - 模板变量使用 `{{variable}}`，由 Zod 校验；同一 ID 支持多版本，默认选择最高版本
 - 实际模型调用记录到 `prompt_usages`；`/api/chat` 保持“不写数据库”，只输出日志
 - 详细说明：`docs/Prompt模块.md`
@@ -152,6 +152,15 @@
 - `architecture.design@1.0.0` 生成结果经 Zod 校验后保存到 `project_architectures`，每次生成或手工保存递增 `version`
 - 支持草稿 / 确认状态，确认后记录确认时间；前端顶部「架构」页可查看、生成和确认
 - 详细说明：`docs/Architecture模块.md`
+
+## 计划与任务追溯（V1.2）
+
+- 迁移 `007_plan_traceability.sql` 只增加可空列或带默认值列，兼容旧计划数据
+- `plan_versions` 记录 Requirement/Architecture 的 ID、版本、Prompt、模型、原始输出和上下文快照
+- 任务保存 `requirementRefs`（F1、F2…）、`acceptanceCriteriaRefs`（A1、A2…）和 `architectureModules`（架构模块名）
+- `GET /api/projects/:id/plan` 返回 `contextStatus`（current / stale / untracked）、`contextIssues` 和 `coverage`
+- 计划上下文过期时保存/确认返回 `PLAN_CONTEXT_STALE`；旧计划不会被自动删除
+- 旧计划没有追溯字段时仍可保存、读取和确认，状态为 `untracked`
 
 ## 计划引擎（W2）
 

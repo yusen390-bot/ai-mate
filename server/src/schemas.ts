@@ -14,6 +14,14 @@ export const taskToolSchema = z.enum(TASK_TOOLS);
 const titleField = z.string().trim().min(1, '标题不能为空').max(200, '标题最长 200 字');
 const goalField = z.string().trim().min(1, '目标不能为空').max(2000, '目标最长 2000 字');
 const idList = z.array(z.number().int().positive()).max(50, '依赖任务过多');
+const requirementRefField = z.string().trim().regex(/^F[1-9]\d*$/, '需求引用必须形如 F1、F2');
+const acceptanceCriteriaRefField = z.string().trim().regex(/^A[1-9]\d*$/, '验收标准引用必须形如 A1、A2');
+const architectureModuleField = z.string().trim().min(1, '架构模块名不能为空').max(120, '架构模块名最长 120 字');
+const taskTraceabilityFields = {
+  requirementRefs: z.array(requirementRefField).max(50, '需求引用过多').optional(),
+  acceptanceCriteriaRefs: z.array(acceptanceCriteriaRefField).max(50, '验收标准引用过多').optional(),
+  architectureModules: z.array(architectureModuleField).max(30, '架构模块引用过多').optional(),
+};
 
 // ---------- 项目 ----------
 export const createProjectSchema = z.object({
@@ -39,6 +47,7 @@ export const createTaskSchema = z.object({
   orderIndex: z.number().int().min(0).optional(),
   planVersion: z.number().int().min(1).optional(),
   maxAttempts: z.number().int().min(1).max(10).optional(),
+  ...taskTraceabilityFields,
 });
 
 export const updateTaskSchema = z.object({
@@ -52,6 +61,7 @@ export const updateTaskSchema = z.object({
   orderIndex: z.number().int().min(0).optional(),
   planVersion: z.number().int().min(1).optional(),
   maxAttempts: z.number().int().min(1).max(10).optional(),
+  ...taskTraceabilityFields,
 });
 
 // ---------- 路径参数 ----------
@@ -127,11 +137,28 @@ export const planTaskDraftSchema = z.object({
   requiresApproval: z.boolean().default(false),
   tool: taskToolSchema.default('auto'),
   dependsOn: z.array(refField).max(20, '单个任务依赖过多').default([]),
+  ...taskTraceabilityFields,
 });
 
 export const planDraftSchema = z.object({
   summary: z.string().trim().min(1, '计划摘要不能为空').max(2000),
   tasks: z.array(planTaskDraftSchema).min(1, '计划至少要有一个任务').max(20, '任务最多 20 个'),
+});
+
+export const planGenerationMetaSchema = z.object({
+  promptId: z.string().trim().min(1, 'promptId 不能为空').max(200),
+  promptVersion: z.string().trim().min(1, 'promptVersion 不能为空').max(50),
+  model: z.string().max(200),
+  rawOutput: z.string().max(10000),
+  contextUsed: z.boolean(),
+  requirementId: z.number().int().positive().nullable(),
+  requirementVersion: z.number().int().positive().nullable(),
+  architectureId: z.number().int().positive().nullable(),
+  architectureVersion: z.number().int().positive().nullable(),
+});
+
+export const planSaveSchema = planDraftSchema.extend({
+  generation: planGenerationMetaSchema.optional(),
 });
 
 export type PlanDraftInput = z.input<typeof planDraftSchema>;

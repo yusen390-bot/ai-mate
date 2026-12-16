@@ -17,6 +17,7 @@
 - `status = draft`：待确认；手工编辑或重新生成都会回到待确认。
 - `status = confirmed`：用户已确认，并记录 `confirmed_at`。
 - `source = model`：最近一次内容来自模型生成；`source = manual`：最近一次内容来自手工保存。
+- `version`：内容版本；生成或手工保存时递增，确认状态变化不改变内容版本，供计划追溯使用。
 - 模型生成时还会保存 `prompt_id`、`prompt_version`、`model`，用于追溯使用的 Prompt 版本。
 
 ## API
@@ -35,7 +36,7 @@
 1. 使用 `requirement.analyze@1.0.0` Prompt 模板（变量：`goal`）。
 2. `renderPromptForCall()` 会把 Prompt ID、版本、摘要写入 `prompt_usages`。
 3. 模型输出经过 JSON 提取和 Zod 校验；不合法的内容返回 `422 REQUIREMENT_INVALID`，不会写入需求表。
-4. 需求表由迁移 `server/migrations/005_project_requirements.sql` 新增，不修改现有 projects/tasks 等表结构。
+4. 需求表由迁移 `server/migrations/005_project_requirements.sql` 新增；迁移 `007_plan_traceability.sql` 为旧数据增加默认版本 1 的 `version` 列。
 
 ## 前端
 

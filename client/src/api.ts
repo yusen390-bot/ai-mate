@@ -22,7 +22,10 @@ import type {
   ArchitectureStatus,
   Artifact,
   HealthResponse,
+  PlanContextStatus,
+  PlanCoverage,
   PlanDraft,
+  PlanGenerationMeta,
   PlanTaskDraft,
   PlanVersionInfo,
   Project,
@@ -60,7 +63,10 @@ export type {
   ArchitectureStatus,
   Artifact,
   HealthResponse,
+  PlanContextStatus,
+  PlanCoverage,
   PlanDraft,
+  PlanGenerationMeta,
   PlanTaskDraft,
   PlanVersionInfo,
   Project,
@@ -144,6 +150,9 @@ export type CreateTaskInput = {
   dependencies?: number[];
   acceptanceCriteria?: string;
   requiresApproval?: boolean;
+  requirementRefs?: string[];
+  acceptanceCriteriaRefs?: string[];
+  architectureModules?: string[];
 };
 
 async function readJson<T>(res: Response): Promise<T> {
@@ -228,12 +237,24 @@ export const api = {
         promptId: string;
         promptVersion: string;
         contextUsed: boolean;
+        generation: PlanGenerationMeta;
       }>(res),
     ),
 
-  savePlan: (projectId: number, plan: PlanDraft) =>
-    fetch(`/api/projects/${projectId}/plan`, { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(plan) }).then(
-      (res) => readJson<{ version: number; tasks: Task[]; project: Project }>(res),
+  savePlan: (projectId: number, plan: PlanDraft, generation?: PlanGenerationMeta) =>
+    fetch(`/api/projects/${projectId}/plan`, {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(generation ? { ...plan, generation } : plan),
+    }).then((res) =>
+      readJson<{
+        version: number;
+        tasks: Task[];
+        project: Project;
+        contextStatus: PlanContextStatus;
+        contextIssues: string[];
+        coverage: PlanCoverage | null;
+      }>(res),
     ),
 
   getPlan: (projectId: number) =>
