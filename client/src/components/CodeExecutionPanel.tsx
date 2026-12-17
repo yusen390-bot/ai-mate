@@ -1,6 +1,12 @@
+/**
+ * 文件说明：代码执行工作台：展示当前任务、Agent 步骤、工具、命令、diff、Verification、审批和取消入口。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PROJECT_STATUS_LABEL, api } from '../api';
 import type { CodeExecutionDetails, ProjectStatus } from '../api';
+import FinalStagePanel from './FinalStagePanel';
 
 type Props = {
   projectId: number;
@@ -25,6 +31,7 @@ function statusTone(status: string): string {
   return 'text-sky-300';
 }
 
+// 执行工作台容器：轮询当前执行状态，并组合展示 Agent 活动、审批与最终升级面板。
 export default function CodeExecutionPanel({ projectId, projectStatus, onProjectChanged }: Props) {
   const [data, setData] = useState<CodeExecutionDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +107,7 @@ export default function CodeExecutionPanel({ projectId, projectStatus, onProject
     <section className="space-y-3 rounded-xl border border-sky-900/60 bg-slate-900/50 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">V1.3 代码执行工作台</h3>
+          <h3 className="text-sm font-semibold text-slate-100">AI Mate 最终工程工作台</h3>
           <p className="mt-1 text-[11px] text-slate-500">
             受控文件工具 · 固定命令白名单 · 独立 Verification · 检查点与人工审批
           </p>
@@ -302,7 +309,7 @@ export default function CodeExecutionPanel({ projectId, projectStatus, onProject
                 {data.agentSteps.slice(0, 20).map((step) => (
                   <div key={step.id} className="rounded border border-slate-800 bg-slate-900/40 p-2 text-[10px]">
                     <p className="text-slate-300">
-                      第 {step.iteration} 轮 · {step.actionType ?? '未知动作'} · <span className={statusTone(step.status)}>{step.status}</span>
+                      第 {step.iteration} 轮 · <span className="text-cyan-300">{step.role}</span> · {step.actionType ?? '未知动作'} · <span className={statusTone(step.status)}>{step.status}</span>
                     </p>
                     {step.promptId && <p className="mt-0.5 text-slate-500">{step.promptId}@{step.promptVersion}</p>}
                     {step.observation && <p className="mt-1 whitespace-pre-wrap text-slate-400">{step.observation.slice(0, 600)}</p>}
@@ -325,6 +332,14 @@ export default function CodeExecutionPanel({ projectId, projectStatus, onProject
               </ul>
             </details>
           )}
+          <FinalStagePanel
+            projectId={projectId}
+            data={data}
+            onRefresh={async () => {
+              await load();
+              onChangedRef.current();
+            }}
+          />
         </>
       )}
     </section>

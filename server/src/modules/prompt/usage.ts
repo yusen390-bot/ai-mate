@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Prompt 使用记录：将实际调用的 Prompt ID、版本、摘要和时间写入数据库或日志。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { getDb } from '../../db.ts';
 import type { RenderedPrompt } from './registry.ts';
 

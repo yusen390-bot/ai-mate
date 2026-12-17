@@ -1,3 +1,8 @@
+/**
+ * 文件说明：前后端共享类型：状态枚举、流转规则、DTO、工作台、Git、浏览器、预算和交付结构。
+ * 所属范围：前后端共享类型
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 // ===========================================================================
 // 前后端共用的领域类型 + 状态流转规则（单一事实来源）
 // server 与 client 都从这里 import，避免两边各写一份导致漂移
@@ -28,7 +33,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 /** 受控工具：auto = 由执行器按标题推断 */
 export const TASK_TOOLS = ['auto', 'report', 'text_check', 'note', 'code', 'test'] as const;
 export type TaskTool = (typeof TASK_TOOLS)[number];
-export const CODE_COMMAND_IDS = ['npm_install', 'npm_test', 'npm_build', 'npm_check'] as const;
+export const CODE_COMMAND_IDS = ['npm_install', 'npm_db_test', 'npm_test', 'npm_build', 'npm_check'] as const;
 export type CodeCommandId = (typeof CODE_COMMAND_IDS)[number];
 
 /**
@@ -353,6 +358,7 @@ export type AgentStepInfo = {
   id: number;
   taskId: number;
   runId: number | null;
+  role: AgentRole;
   iteration: number;
   promptId: string | null;
   promptVersion: string | null;
@@ -449,4 +455,127 @@ export type CodeExecutionDetails = {
   verifications: VerificationInfo[];
   approvals: ApprovalInfo[];
   finalReport: string | null;
+  gitStatus: GitStatusInfo;
+  gitCommits: GitCommitInfo[];
+  browserChecks: BrowserCheckInfo[];
+  budget: ProjectBudgetUsage;
+  settings: ProjectExecutionSettings;
+  delivery: DeliveryReportInfo | null;
+};
+
+// ---------------- 最终升级：角色 / Git / 浏览器 / 预算 / 交付 ----------------
+
+export const AGENT_ROLES = ['planner', 'developer', 'database', 'tester', 'reviewer', 'debugger'] as const;
+export type AgentRole = (typeof AGENT_ROLES)[number];
+export const GIT_ACTORS = ['agent', 'user', 'system'] as const;
+export type GitActor = (typeof GIT_ACTORS)[number];
+
+export type GitStatusInfo = {
+  initialized: boolean;
+  branch: string | null;
+  head: string | null;
+  clean: boolean;
+  changedFiles: string[];
+};
+
+export type GitCommitInfo = {
+  id: number | null;
+  projectId: number;
+  taskId: number | null;
+  runId: number | null;
+  commitHash: string;
+  parentHash: string | null;
+  actor: GitActor;
+  message: string;
+  files: string[];
+  insertions: number;
+  deletions: number;
+  createdAt: string;
+};
+
+export type GitDiffInfo = {
+  from: string | null;
+  to: string;
+  diff: string;
+  truncated: boolean;
+};
+
+export type BrowserCheckResultItem = { name: string; passed: boolean; message: string };
+export type BrowserInteractionResult = {
+  action: string;
+  status: 'passed' | 'failed';
+  target: string;
+  detail: string;
+};
+export type BrowserScreenshotInfo = {
+  id: number;
+  name: string;
+  mimeType: string;
+  width: number;
+  height: number;
+};
+export type BrowserCheckInfo = {
+  id: number;
+  projectId: number;
+  taskId: number | null;
+  runId: number | null;
+  url: string;
+  status: 'passed' | 'failed';
+  title: string | null;
+  checks: BrowserCheckResultItem[];
+  consoleErrors: string[];
+  networkErrors: string[];
+  interactions: BrowserInteractionResult[];
+  screenshots: BrowserScreenshotInfo[];
+  durationMs: number;
+  createdAt: string;
+};
+
+export type ProjectExecutionSettings = {
+  projectId: number;
+  trusted: boolean;
+  browserVerification: boolean;
+  reviewerEnabled: boolean;
+  maxModelCalls: number;
+  maxTokens: number;
+  maxEstimatedCostUsd: number;
+  browserAllowedOrigins: string[];
+  browserDevPort: number;
+  updatedAt: string;
+};
+
+export type AgentRoleUsage = {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+};
+
+export type ProjectBudgetUsage = {
+  projectId: number;
+  modelCalls: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  byRole: Record<string, AgentRoleUsage>;
+};
+
+export type DeliveryDocInfo = {
+  key: string;
+  title: string;
+  artifactId: number | null;
+  artifactType: string;
+  name: string;
+  path: string;
+  size: number;
+};
+
+export type DeliveryReportInfo = {
+  projectId: number;
+  gitCommit: string | null;
+  summary: string;
+  docs: DeliveryDocInfo[];
+  generatedAt: string;
 };

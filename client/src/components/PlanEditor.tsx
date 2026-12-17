@@ -1,3 +1,8 @@
+/**
+ * 文件说明：计划编辑与生成面板：调用 AI 生成计划、编辑任务并保存确认。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useState } from 'react';
 import { api } from '../api';
 import type { PlanDraft, PlanGenerationMeta, PlanTaskDraft, Project } from '../api';

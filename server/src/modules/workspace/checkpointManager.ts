@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Workspace 检查点：复制过滤后的工作区快照，并在用户明确操作时恢复。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Requirement HTTP 路由：需求生成、查询、手工保存和确认接口。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import type { RequirementFields } from '../../../shared/types.ts';
 import { getProject } from '../db.ts';

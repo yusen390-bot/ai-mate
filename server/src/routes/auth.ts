@@ -1,3 +1,8 @@
+/**
+ * 文件说明：鉴权路由：处理登录、退出和登录状态检查。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { AUTH_COOKIE, authRequired, authToken } from '../middleware/auth.ts';

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：项目管理侧栏：创建、选择和删除项目。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { PROJECT_STATUS_LABEL, api } from '../api';

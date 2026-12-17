@@ -17,7 +17,8 @@
     "db:test": "cd server && npm run db:test",
     "health": "node scripts/health.ts",
     "start": "cd server && npm run start",
-    "e2e:v13": "cd server && npm run e2e:v13"
+    "e2e:v13": "cd server && npm run e2e:v13",
+    "e2e:final": "cd server && npm run e2e:final"
   },
   "devDependencies": {
     "concurrently": "^10.0.6"

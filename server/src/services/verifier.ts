@@ -1,3 +1,8 @@
+/**
+ * 文件说明：旧工具确定性验证器：校验 note/report/text_check 输出长度、结构或 JSON 结果。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { Task } from '../../../shared/types.ts';
 import type { ToolName } from './tools.ts';
 

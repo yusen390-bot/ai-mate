@@ -1,9 +1,15 @@
+/**
+ * 文件说明：Workspace HTTP 路由：工作区文件查看/编辑/搜索、检查点管理和用户提交记录。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { AppError } from '../middleware/error.ts';
 import { validate } from '../middleware/validate.ts';
 import { projectIdParamSchema } from '../schemas.ts';
 import { recordFileChange, listCheckpoints } from '../modules/execution/index.ts';
+import { commitWorkspaceChanges } from '../modules/git/gitService.ts';
 import {
   createWorkspaceCheckpoint,
   restoreWorkspaceCheckpoint,
@@ -69,7 +75,7 @@ workspaceRouter.get('/file', validate(projectIdParamSchema, 'params'), (req, res
 });
 
 /** 人工通过 API 管理 Workspace 文件；Agent 则必须走受控文件工具和审批策略。 */
-workspaceRouter.put('/file', validate(projectIdParamSchema, 'params'), validate(writeBodySchema), (req, res) => {
+workspaceRouter.put('/file', validate(projectIdParamSchema, 'params'), validate(writeBodySchema), async (req, res) => {
   const projectId = Number(req.params.projectId);
   const { current } = workspaceFor(projectId);
   const body = req.body as z.infer<typeof writeBodySchema>;
@@ -82,10 +88,11 @@ workspaceRouter.put('/file', validate(projectIdParamSchema, 'params'), validate(
     afterContent: change.afterContent,
     diff: change.diff,
   });
+  try { await commitWorkspaceChanges(current, { actor: 'user', message: 'user: ' + change.changeType + ' ' + change.path }); } catch (e) { console.error('[workspace-user-git-commit-failed]', e); }
   res.json({ changeId, ...change });
 });
 
-workspaceRouter.patch('/file', validate(projectIdParamSchema, 'params'), validate(editBodySchema), (req, res) => {
+workspaceRouter.patch('/file', validate(projectIdParamSchema, 'params'), validate(editBodySchema), async (req, res) => {
   const projectId = Number(req.params.projectId);
   const { current } = workspaceFor(projectId);
   const body = req.body as z.infer<typeof editBodySchema>;
@@ -98,10 +105,11 @@ workspaceRouter.patch('/file', validate(projectIdParamSchema, 'params'), validat
     afterContent: change.afterContent,
     diff: change.diff,
   });
+  try { await commitWorkspaceChanges(current, { actor: 'user', message: 'user: ' + change.changeType + ' ' + change.path }); } catch (e) { console.error('[workspace-user-git-commit-failed]', e); }
   res.json({ changeId, ...change });
 });
 
-workspaceRouter.delete('/file', validate(projectIdParamSchema, 'params'), (req, res) => {
+workspaceRouter.delete('/file', validate(projectIdParamSchema, 'params'), async (req, res) => {
   const parsed = pathQuerySchema.safeParse(req.query);
   if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'path 查询参数不合法', 400, parsed.error.issues);
   const projectId = Number(req.params.projectId);
@@ -115,6 +123,7 @@ workspaceRouter.delete('/file', validate(projectIdParamSchema, 'params'), (req, 
     afterContent: change.afterContent,
     diff: change.diff,
   });
+  try { await commitWorkspaceChanges(current, { actor: 'user', message: 'user: ' + change.changeType + ' ' + change.path }); } catch (e) { console.error('[workspace-user-git-commit-failed]', e); }
   res.json({ changeId, ...change });
 });
 

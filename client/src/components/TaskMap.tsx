@@ -1,3 +1,8 @@
+/**
+ * 文件说明：任务地图组件：按依赖关系展示任务层级和当前状态。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { Task } from '../api';
 import { TASK_STATUS_LABEL, TASK_STATUS_STYLE } from '../api';
 

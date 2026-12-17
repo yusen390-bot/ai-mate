@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Planner 服务：根据是否具备已确认需求/架构选择 V1/V3 Prompt 并解析计划。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { Architecture, PlanDraft, Requirement } from '../../../shared/types.ts';
 import { chatCompletion } from '../model.ts';
 import { PROMPT_IDS, renderPromptForCall } from '../modules/prompt/index.ts';

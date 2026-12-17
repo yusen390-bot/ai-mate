@@ -1,3 +1,8 @@
+/**
+ * 文件说明：前端应用主框架：负责访问密码登录、项目选择、顶部导航与各功能面板切换。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';

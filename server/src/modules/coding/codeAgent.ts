@@ -1,8 +1,17 @@
-import type { Architecture, ApprovalInfo, Requirement, Task } from '../../../../shared/types.ts';
+/**
+ * 文件说明：单 Agent 代码执行核心：按模型 JSON 动作循环，调用受控工具/命令、验证、修复、审批和预算控制。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
+import type { AgentRole, Architecture, ApprovalInfo, BrowserCheckInfo, Requirement, Task } from '../../../../shared/types.ts';
 import { config } from '../../config.ts';
 import { chatCompletion } from '../../model.ts';
 import type { ChatMessage } from '../../model.ts';
 import { PROMPT_IDS, renderPromptForCall } from '../prompt/index.ts';
+import { assertBudgetAvailable, BudgetExceededError, recordBudgetedCall } from '../agent/budget.ts';
+import { inferAgentRole } from '../agent/roles.ts';
+import { runBrowserVerification } from '../browser/browserVerifier.ts';
+import { BrowserError } from '../browser/errors.ts';
 import {
   createAgentStep,
   createApprovalRequest,
@@ -35,7 +44,7 @@ export type CodeAgentModelCallInput = {
   signal?: AbortSignal;
 };
 
-export type CodeAgentModelCall = (input: CodeAgentModelCallInput) => Promise<{ content: string; model: string }>;
+export type CodeAgentModelCall = (input: CodeAgentModelCallInput) => Promise<{ content: string; model: string; usage?: unknown }>;
 
 export type CodeAgentInput = {
   goal: string;
@@ -43,6 +52,7 @@ export type CodeAgentInput = {
   workspace: Workspace;
   runId: number;
   attempt?: number;
+  role?: AgentRole;
   requirement?: Requirement | null;
   architecture?: Architecture | null;
   signal?: AbortSignal;
@@ -59,6 +69,7 @@ export type CodeAgentResult = {
   verification?: CodeVerificationResult;
   changedFiles: string[];
   approval?: ApprovalInfo;
+  browser?: BrowserCheckInfo;
   error?: string;
   noRetry?: boolean;
 };
@@ -67,6 +78,7 @@ type ActionResult = {
   status: 'ok' | 'failed' | 'needs_review' | 'cancelled';
   observation: string;
   command?: CommandResult;
+  browser?: BrowserCheckInfo;
   approval?: ApprovalInfo;
   changedFiles?: string[];
   error?: string;
@@ -81,6 +93,7 @@ type ExecuteContext = {
   signal?: AbortSignal;
   checkpointId: number;
   approvedApprovalId?: number;
+  role: AgentRole;
   changedFiles: Set<string>;
 };
 
@@ -101,7 +114,7 @@ function isProtectedPath(relativePath: string): boolean {
   if (PROTECTED_FILES.has(base)) return true;
   if (base.startsWith('tsconfig.') || base.startsWith('vite.config.')) return true;
   if (lower.startsWith('.github/') || lower.startsWith('.vscode/')) return true;
-  if (lower.includes('/migrations/') || lower.startsWith('server/migrations/')) return true;
+  if (lower.includes('/migrations/') || lower.startsWith('migrations/') || lower.startsWith('server/migrations/')) return true;
   return false;
 }
 
@@ -229,13 +242,64 @@ function buildContextJson(input: CodeAgentInput): string {
 function defaultModelCall(): CodeAgentModelCall {
   return async (call) => {
     const result = await chatCompletion(call.messages, { temperature: 0.2, maxTokens: 2500, signal: call.signal });
-    return { content: result.content, model: result.model };
+    return { content: result.content, model: result.model, usage: result.usage };
   };
 }
 
 async function executeAction(action: AgentAction, ctx: ExecuteContext): Promise<ActionResult> {
   if (action.action === 'finish') return { status: 'ok', observation: 'Agent 请求结束，交由 Verification 判断。' };
 
+  if (action.action === 'browser_check') {
+    const toolCallId = createToolCall({
+      projectId: ctx.projectId,
+      taskId: ctx.task.id,
+      runId: ctx.runId,
+      toolName: 'browser_check',
+      args: { steps: action.steps },
+    });
+    try {
+      const browser = await runBrowserVerification({
+        workspace: ctx.workspace,
+        projectId: ctx.projectId,
+        taskId: ctx.task.id,
+        runId: ctx.runId,
+        steps: action.steps,
+        autoStart: true,
+        signal: ctx.signal,
+      });
+      const ok = browser.status === 'passed';
+      const observation = JSON.stringify({
+        checkId: browser.id,
+        status: browser.status,
+        url: browser.url,
+        title: browser.title,
+        checks: browser.checks,
+        consoleErrors: browser.consoleErrors,
+        networkErrors: browser.networkErrors,
+        interactions: browser.interactions,
+        screenshots: browser.screenshots,
+      }, null, 2);
+      finishToolCall(
+        toolCallId,
+        ok ? 'completed' : 'failed',
+        { checkId: browser.id, status: browser.status, consoleErrors: browser.consoleErrors, networkErrors: browser.networkErrors },
+        ok ? null : truncate(observation, 2000),
+      );
+      return {
+        status: ok ? 'ok' : 'failed',
+        observation: truncate(observation, 8000),
+        browser,
+        error: ok ? undefined : '浏览器验证失败（check #' + browser.id + '）',
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      finishToolCall(toolCallId, 'failed', { errorCode: error instanceof BrowserError ? error.code : 'BROWSER_FAILED' }, message);
+      const noRetry =
+        error instanceof BrowserError &&
+        (error.code === 'BROWSER_PROJECT_UNTRUSTED' || error.code === 'BROWSER_RUNTIME_MISSING' || error.code === 'BROWSER_EXECUTABLE_NOT_FOUND');
+      return { status: 'failed', observation: '浏览器验证未执行：' + message, error: message, noRetry };
+    }
+  }
   if (action.action === 'run_command') {
     const policy = COMMAND_POLICIES[action.commandId];
     const toolCallId = createToolCall({
@@ -361,8 +425,8 @@ async function executeAction(action: AgentAction, ctx: ExecuteContext): Promise<
   }
 }
 
-function buildDiffSummary(projectId: number, runId: number): string {
-  const changes = listFileChanges(projectId, 500).filter((change) => change.runId === runId);
+function buildDiffSummary(projectId: number, runId: number, taskId?: number): string {
+  const changes = listFileChanges(projectId, 500).filter((change) => change.runId === runId || (taskId !== undefined && change.taskId === taskId));
   const latest = new Map<string, (typeof changes)[number]>();
   for (const change of changes) {
     if (!latest.has(change.path)) latest.set(change.path, change);
@@ -460,7 +524,7 @@ function failedResult(
   verification: CodeVerificationResult | null = null,
   noRetry = false,
 ): CodeAgentResult {
-  const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId), error);
+  const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId, input.task.id), error);
   return {
     status: 'failed',
     output: report,
@@ -472,6 +536,7 @@ function failedResult(
   };
 }
 
+// 单 Agent 主循环：检查点 → 模型 JSON 动作 → 权限/审批/工具 → Verification → 有限修复。
 export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResult> {
   const maxIterations = input.maxIterations ?? config.code.maxIterations;
   const maxRepairAttempts = input.maxRepairAttempts ?? config.code.maxRepairAttempts;
@@ -480,8 +545,49 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
   const effectiveSignal = input.signal
     ? AbortSignal.any([input.signal, AbortSignal.timeout(Math.max(1, timeoutMs))])
     : AbortSignal.timeout(Math.max(1, timeoutMs));
-  const effectiveInput: CodeAgentInput = { ...input, signal: effectiveSignal };
-  const modelCall = input.modelCall ?? defaultModelCall();
+  const role: AgentRole = input.role ?? inferAgentRole(input.task);
+  const effectiveInput: CodeAgentInput = { ...input, role, signal: effectiveSignal };
+  const baseModelCall = input.modelCall ?? defaultModelCall();
+  // 所有模型调用统一经过预算检查并记录 Token/估算成本，超限会抛出 BudgetExceededError。
+  const modelCall: CodeAgentModelCall = async (call) => {
+    assertBudgetAvailable(input.task.projectId);
+    const startedAt = Date.now();
+    try {
+      const response = await baseModelCall(call);
+      recordBudgetedCall({
+        projectId: input.task.projectId,
+        taskId: input.task.id,
+        runId: input.runId,
+        role,
+        model: response.model,
+        promptId: call.promptId,
+        promptVersion: call.promptVersion,
+        messages: call.messages,
+        content: response.content,
+        usage: response.usage,
+        durationMs: Date.now() - startedAt,
+        status: 'completed',
+      });
+      return response;
+    } catch (error) {
+      if (error instanceof BudgetExceededError) throw error;
+      recordBudgetedCall({
+        projectId: input.task.projectId,
+        taskId: input.task.id,
+        runId: input.runId,
+        role,
+        model: config.model.name,
+        promptId: call.promptId,
+        promptVersion: call.promptVersion,
+        messages: call.messages,
+        content: '',
+        durationMs: Date.now() - startedAt,
+        status: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  };
   const changedFiles = new Set<string>();
   const history: string[] = [];
   let lastObservation = '';
@@ -508,9 +614,11 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
     runId: input.runId,
     signal: effectiveSignal,
     checkpointId,
+    role,
     changedFiles,
   };
 
+  // 审批恢复：只执行用户批准的那一个已存储动作，执行后继续进入 Agent 循环。
   const approved = getApprovedPendingApproval(input.task.id);
   if (approved) {
     const parsed = agentActionSchema.safeParse(approved.action);
@@ -522,6 +630,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
         projectId: input.task.projectId,
         taskId: input.task.id,
         runId: input.runId,
+        role,
         iteration: 0,
         actionType: parsed.data.action,
         action: parsed.data,
@@ -576,7 +685,8 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
       return failedResult(input, changedFiles, '读取工作区失败：' + (error as Error).message, null, true);
     }
 
-    const promptId = errorLog ? PROMPT_IDS.codingErrorRecovery : PROMPT_IDS.codingAgent;
+    const rolePromptId = role === 'database' ? PROMPT_IDS.codingDatabase : role === 'tester' ? PROMPT_IDS.codingTester : PROMPT_IDS.codingAgent;
+    const promptId = errorLog ? PROMPT_IDS.codingErrorRecovery : rolePromptId;
     const prompt = renderPromptForCall(promptId, {
       goal: input.goal,
       taskJson,
@@ -603,6 +713,17 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
       if (effectiveSignal.aborted) {
         return failedResult(input, changedFiles, '代码 Agent 执行超时（' + timeoutMs + 'ms）', null, true);
       }
+      if (error instanceof BudgetExceededError) {
+        const report = fallbackReport(input.task, null, buildDiffSummary(input.task.projectId, input.runId, input.task.id), error.message);
+        return {
+          status: 'needs_review',
+          output: report,
+          artifacts: [{ type: 'execution_report', name: 'task-' + input.task.id + '-execution.md', content: report }],
+          changedFiles: [...changedFiles],
+          error: error.message,
+          noRetry: true,
+        };
+      }
       const message = error instanceof Error ? error.message : String(error);
       return failedResult(input, changedFiles, '模型调用失败：' + message);
     }
@@ -616,6 +737,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
         projectId: input.task.projectId,
         taskId: input.task.id,
         runId: input.runId,
+        role,
         iteration,
         promptId: prompt.id,
         promptVersion: prompt.version,
@@ -633,6 +755,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
       projectId: input.task.projectId,
       taskId: input.task.id,
       runId: input.runId,
+      role,
       iteration,
       promptId: prompt.id,
       promptVersion: prompt.version,
@@ -659,7 +782,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
       }
       if (verification.ok) {
         finishAgentStep(stepId, 'verified', verification.summary);
-        const diffSummary = buildDiffSummary(input.task.projectId, input.runId);
+        const diffSummary = buildDiffSummary(input.task.projectId, input.runId, input.task.id);
         const report = await generateFinalReport(effectiveInput, modelCall, verification, diffSummary, workspaceFiles);
         if (input.signal?.aborted) return { status: 'cancelled', output: '用户取消执行', artifacts: [], verification, changedFiles: [...changedFiles], error: '用户取消执行', noRetry: true };
         if (effectiveSignal.aborted) return failedResult(input, changedFiles, '代码 Agent 执行超时（' + timeoutMs + 'ms）', verification, true);
@@ -675,7 +798,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
       lastObservation = errorLog;
       history.push('第 ' + iteration + ' 步：finish 后 Verification 失败：' + truncate(verification.summary, 300));
       if (repairAttempts >= maxRepairAttempts) {
-        const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId), errorLog);
+        const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId, input.task.id), errorLog);
         return {
           status: 'failed',
           output: report,
@@ -707,6 +830,23 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
     lastObservation = actionResult.observation;
     history.push('第 ' + iteration + ' 步：' + describeAction(action) + ' -> ' + truncate(actionResult.observation, 600));
 
+
+    if (actionResult.browser) {
+      if (actionResult.browser.status !== 'passed') {
+        errorLog = '浏览器验证失败：\n' + actionResult.observation;
+        if (repairAttempts >= maxRepairAttempts) {
+          return failedResult(
+            input,
+            changedFiles,
+            '达到最大自动修复次数（' + maxRepairAttempts + '），浏览器验证仍未通过：\n' + actionResult.observation,
+          );
+        }
+        repairAttempts += 1;
+      } else {
+        errorLog = '';
+      }
+    }
+
     if (actionResult.command) {
       if (actionResult.command.status !== 'succeeded' || actionResult.command.exitCode !== 0) {
         errorLog = actionResult.observation;
@@ -735,7 +875,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
   if (input.signal?.aborted) return { status: 'cancelled', output: '用户取消执行', artifacts: [], verification, changedFiles: [...changedFiles], error: '用户取消执行', noRetry: true };
   if (effectiveSignal.aborted) return failedResult(input, changedFiles, '代码 Agent 执行超时（' + timeoutMs + 'ms）', verification, true);
   if (verification.ok) {
-    const diffSummary = buildDiffSummary(input.task.projectId, input.runId);
+    const diffSummary = buildDiffSummary(input.task.projectId, input.runId, input.task.id);
     const report = await generateFinalReport(effectiveInput, modelCall, verification, diffSummary, '[]');
     const artifacts: { type: string; name: string; content: string }[] = [
       { type: 'execution_report', name: 'task-' + input.task.id + '-execution.md', content: report },
@@ -744,7 +884,7 @@ export async function runCodeTask(input: CodeAgentInput): Promise<CodeAgentResul
     return { status: 'succeeded', output: report, artifacts, verification, changedFiles: [...changedFiles] };
   }
 
-  const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId), '达到最大迭代次数（' + maxIterations + '）');
+  const report = fallbackReport(input.task, verification, buildDiffSummary(input.task.projectId, input.runId, input.task.id), '达到最大迭代次数（' + maxIterations + '）');
   return {
     status: 'failed',
     output: report,

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：SQLite 数据访问层：执行迁移并封装项目、任务、计划、运行和产物等核心数据库操作。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +32,7 @@ let schema = { version: 0, applied: [] as number[] };
 // ---------------------------------------------------------------------------
 // 迁移：server/migrations/NNN_name.sql，按版本号顺序执行，记录到 schema_version
 // ---------------------------------------------------------------------------
+// 迁移按文件名版本号顺序执行；每个迁移在事务中完成并记录到 schema_version。
 function applyMigrations(instance: DatabaseSync): { version: number; applied: number[] } {
   instance.exec(`
     CREATE TABLE IF NOT EXISTS schema_version (
@@ -566,6 +572,7 @@ export type SavePlanOptions = {
  * - 保存计划级上下文、Prompt 追溯信息与任务级引用
  * - 项目状态置为 awaiting_confirmation（确认前不会执行）
  */
+// 计划保存使用事务，保证任务替换、版本号、依赖映射和追溯快照一致。
 export function savePlan(
   projectId: number,
   plan: PlanDraft,
@@ -628,9 +635,9 @@ export function savePlan(
     const insert = d.prepare(
       `INSERT INTO tasks
          (project_id, title, description, status, dependencies, plan_version,
-          order_index, requires_approval, acceptance_criteria,
+          order_index, requires_approval, acceptance_criteria, tool,
           requirement_refs, acceptance_criteria_refs, architecture_modules)
-       VALUES (?, ?, ?, 'pending', '[]', ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, 'pending', '[]', ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     const ids = new Map<string, number>();
@@ -643,6 +650,7 @@ export function savePlan(
         index,
         task.requiresApproval ? 1 : 0,
         task.acceptanceCriteria,
+        task.tool ?? 'auto',
         JSON.stringify(task.requirementRefs ?? []),
         JSON.stringify(task.acceptanceCriteriaRefs ?? []),
         JSON.stringify(task.architectureModules ?? []),

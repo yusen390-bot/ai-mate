@@ -1,9 +1,15 @@
+/**
+ * 文件说明：固定命令执行器：只运行白名单 npm 命令，过滤环境变量，处理超时、取消、输出截断和日志。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { CodeCommandId } from '../../../../shared/types.ts';
 import { config } from '../../config.ts';
 import { recordCommandRun } from '../execution/repository.ts';
+import { getProjectExecutionSettings } from '../agent/repository.ts';
 import { WorkspaceError, type Workspace } from './workspaceManager.ts';
 
 export const COMMAND_POLICIES: Record<
@@ -14,6 +20,11 @@ export const COMMAND_POLICIES: Record<
     args: ['install', '--no-audit', '--no-fund', '--ignore-scripts'],
     requiresApproval: true,
     description: '安装项目依赖（需要人工审批）',
+  },
+  npm_db_test: {
+    args: ['run', 'db:test'],
+    requiresApproval: true,
+    description: '运行项目开发数据库读写测试（需要审批）',
   },
   npm_test: { args: ['test'], requiresApproval: false, description: '运行 npm test' },
   npm_build: { args: ['run', 'build'], requiresApproval: false, description: '运行 npm run build' },
@@ -44,7 +55,7 @@ export type RunAllowedCommandInput = {
   approved?: boolean;
 };
 
-function resolveNpmInvocation(): { command: string; prefixArgs: string[] } {
+export function resolveNpmInvocation(): { command: string; prefixArgs: string[] } {
   const envPath = (process.env.npm_execpath ?? '').trim();
   if (envPath && fs.existsSync(envPath)) {
     return { command: process.execPath, prefixArgs: [envPath] };
@@ -57,7 +68,8 @@ function resolveNpmInvocation(): { command: string; prefixArgs: string[] } {
   return { command: process.platform === 'win32' ? 'npm.cmd' : 'npm', prefixArgs: [] };
 }
 
-function safeChildEnv(): NodeJS.ProcessEnv {
+// 子进程只保留系统运行所需变量，主动剔除模型密钥、访问密码和 GitHub Token。
+export function safeChildEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   const allow = [
     'PATH',
@@ -96,7 +108,7 @@ function appendLimited(current: string, chunk: Buffer, maxBytes: number): { text
   return { text: combined.toString('utf8'), truncated: true };
 }
 
-function killProcessTree(child: ChildProcess): void {
+export function killProcessTree(child: ChildProcess): void {
   if (!child.pid) return;
   if (process.platform === 'win32') {
     try {
@@ -141,6 +153,7 @@ function killProcessTree(child: ChildProcess): void {
   }, 1000).unref();
 }
 
+// 命令执行入口只接受固定 commandId 白名单，不接收模型生成的任意 shell 字符串。
 export function runAllowedCommand(input: RunAllowedCommandInput): Promise<CommandResult> {
   const policy = COMMAND_POLICIES[input.commandId];
   if (!policy) {
@@ -148,6 +161,9 @@ export function runAllowedCommand(input: RunAllowedCommandInput): Promise<Comman
   }
   if (policy.requiresApproval && !input.approved) {
     return Promise.reject(new WorkspaceError('COMMAND_APPROVAL_REQUIRED', '执行该命令需要人工审批', 403));
+  }
+  if (!getProjectExecutionSettings(input.projectId).trusted) {
+    return Promise.reject(new WorkspaceError('PROJECT_UNTRUSTED', '项目尚未标记为可信，禁止执行项目脚本', 403));
   }
 
   const invocation = resolveNpmInvocation();

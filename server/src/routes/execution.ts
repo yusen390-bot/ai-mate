@@ -1,5 +1,11 @@
+/**
+ * 文件说明：执行路由：启动/取消执行、查询执行工作台、审批动作与失败重试。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { PROJECT_TRANSITIONS, canTransition } from '../../../shared/types.ts';
+import type { GitCommitInfo, GitStatusInfo } from '../../../shared/types.ts';
 import {
   approveTask,
   cancelProjectWork,
@@ -23,6 +29,11 @@ import {
   listVerificationResults,
 } from '../modules/execution/index.ts';
 import { getOrCreateWorkspace, listWorkspaceFiles } from '../modules/workspace/workspaceManager.ts';
+import { config } from '../config.ts';
+import { getProjectBudgetSummary, getProjectExecutionSettings } from '../modules/agent/repository.ts';
+import { listBrowserChecks } from '../modules/browser/repository.ts';
+import { getDeliveryReport } from '../modules/delivery/deliveryService.ts';
+import { getWorkspaceGitStatus, listWorkspaceGitLog } from '../modules/git/gitService.ts';
 import { AppError } from '../middleware/error.ts';
 import { validate } from '../middleware/validate.ts';
 import { idParamSchema } from '../schemas.ts';
@@ -60,14 +71,26 @@ executionRouter.get('/projects/:id/runs', validate(idParamSchema, 'params'), (re
 });
 
 /** V1.3：代码执行工作台详情（Workspace、Agent 步骤、工具、命令、diff、验证、审批、报告） */
-executionRouter.get('/projects/:id/code-execution', validate(idParamSchema, 'params'), (req, res) => {
+executionRouter.get('/projects/:id/code-execution', validate(idParamSchema, 'params'), async (req, res) => {
   const id = Number(req.params.id);
   const project = requireProject(id);
   let workspace: ({ [key: string]: unknown; files: ReturnType<typeof listWorkspaceFiles> }) | null = null;
+  let workspaceObject: ReturnType<typeof getOrCreateWorkspace> | null = null;
   if (getWorkspaceRecord(id)) {
-    const current = getOrCreateWorkspace(id);
-    workspace = { ...current.record, files: listWorkspaceFiles(current) };
+    workspaceObject = getOrCreateWorkspace(id);
+    workspace = { ...workspaceObject.record, files: listWorkspaceFiles(workspaceObject) };
   }
+  let gitStatus: GitStatusInfo = { initialized: false, branch: null, head: null, clean: true, changedFiles: [] };
+  let gitCommits: GitCommitInfo[] = [];
+  if (workspaceObject && config.final.gitEnabled) {
+    try {
+      gitStatus = await getWorkspaceGitStatus(workspaceObject);
+      gitCommits = await listWorkspaceGitLog(workspaceObject, 50);
+    } catch (error) {
+      console.error('[code-execution-git-read-failed]', error);
+    }
+  }
+  const budget = getProjectBudgetSummary(id);
   const tasks = listTasks(id);
   const currentTask = tasks.find((task) => task.status === 'running') ?? tasks.find((task) => task.status === 'needs_review') ?? null;
   res.json({
@@ -84,6 +107,12 @@ executionRouter.get('/projects/:id/code-execution', validate(idParamSchema, 'par
     verifications: listVerificationResults(id),
     approvals: listApprovalRequests(id),
     finalReport: getLatestExecutionReport(id),
+    gitStatus,
+    gitCommits,
+    browserChecks: listBrowserChecks(id),
+    budget: budget.usage,
+    settings: getProjectExecutionSettings(id),
+    delivery: getDeliveryReport(id),
   });
 });
 

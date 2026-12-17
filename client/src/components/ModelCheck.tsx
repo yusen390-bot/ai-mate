@@ -1,3 +1,8 @@
+/**
+ * 文件说明：模型自检面板：向模型发送测试消息并显示连通性结果。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api';

@@ -1,4 +1,10 @@
+/**
+ * 文件说明：执行记录仓库：持久化 Agent 步骤、工具调用、命令、文件修改、检查点、验证和审批。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type {
+  AgentRole,
   AgentStepInfo,
   ApprovalInfo,
   CommandRunInfo,
@@ -205,6 +211,7 @@ export function createAgentStep(input: {
   projectId: number;
   taskId: number;
   runId?: number | null;
+  role?: AgentRole;
   iteration: number;
   promptId?: string | null;
   promptVersion?: string | null;
@@ -215,12 +222,13 @@ export function createAgentStep(input: {
 }): number {
   const info = getDb()
     .prepare(
-      'INSERT INTO agent_steps (project_id, task_id, run_id, iteration, prompt_id, prompt_version, action_type, action_json, status, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO agent_steps (project_id, task_id, run_id, agent_role, iteration, prompt_id, prompt_version, action_type, action_json, status, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .run(
       input.projectId,
       input.taskId,
       input.runId ?? null,
+      input.role ?? 'developer',
       input.iteration,
       input.promptId ?? null,
       input.promptVersion ?? null,
@@ -249,6 +257,7 @@ export function listAgentSteps(projectId: number, limit = 100): AgentStepInfo[] 
     id: number;
     task_id: number;
     run_id: number | null;
+    agent_role: string;
     iteration: number;
     prompt_id: string | null;
     prompt_version: string | null;
@@ -263,6 +272,7 @@ export function listAgentSteps(projectId: number, limit = 100): AgentStepInfo[] 
     id: row.id,
     taskId: row.task_id,
     runId: row.run_id,
+    role: row.agent_role as AgentRole,
     iteration: row.iteration,
     promptId: row.prompt_id,
     promptVersion: row.prompt_version,

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：任务规则：校验依赖存在性、重复依赖、自依赖和跨项目引用。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { listTasks } from '../db.ts';
 import { AppError } from '../middleware/error.ts';
 

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：任务看板主页面：组合项目状态、任务列表/地图、执行工作台与产物导出。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { PROJECT_STATUS_LABEL, PROJECT_TRANSITIONS, TASK_STATUS_LABEL, TASK_STATUS_STYLE, TASK_TRANSITIONS, allowedNext, api } from '../api';

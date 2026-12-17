@@ -1,3 +1,8 @@
+/**
+ * 文件说明：项目 HTTP 路由：项目 CRUD、任务和产物列表以及关联清理。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { PROJECT_TRANSITIONS, canTransition } from '../../../shared/types.ts';
 import {

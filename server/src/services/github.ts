@@ -1,3 +1,8 @@
+/**
+ * 文件说明：GitHub 服务：生成搜索关键词、调用 GitHub API 并安全下载仓库压缩包。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

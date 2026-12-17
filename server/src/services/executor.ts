@@ -1,4 +1,10 @@
+/**
+ * 文件说明：核心 Executor：按依赖执行任务，统一调度工具、代码 Agent、审批、重试、取消、Git 和最终交付。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { Task } from '../../../shared/types.ts';
+import { config } from '../config.ts';
 import {
   addArtifact,
   finishRun,
@@ -12,6 +18,8 @@ import {
 import { getArchitecture } from '../modules/architecture/index.ts';
 import { getRequirement } from '../modules/requirement/index.ts';
 import { getOrCreateWorkspace } from '../modules/workspace/workspaceManager.ts';
+import { checkpointPendingUserChanges, commitWorkspaceChanges } from '../modules/git/gitService.ts';
+import { generateProjectDelivery } from '../modules/delivery/deliveryService.ts';
 import { resolveTool, tools, type ToolResult } from './tools.ts';
 import { verifyOutput } from './verifier.ts';
 
@@ -37,6 +45,7 @@ export type RunOutcome = { ok: boolean; message: string };
  * 模型不参与状态控制——状态只由本文件的程序逻辑和验证器修改。
  * V1.3 的 code/test 任务额外接入 Workspace、代码 Agent 与真实 Verification，旧任务行为不变。
  */
+// 项目级调度循环：每轮重新读取数据库状态，任务顺序与审批状态以数据库为准。
 export async function runProject(projectId: number): Promise<RunOutcome> {
   if (running.has(projectId)) return { ok: false, message: '项目正在执行中' };
   running.add(projectId);
@@ -70,6 +79,14 @@ export async function runProject(projectId: number): Promise<RunOutcome> {
 
       if (runnable.length === 0) {
         if (tasks.length > 0 && tasks.every((t) => t.status === 'succeeded')) {
+          // 所有任务成功后再生成交付文档，完成前不提前把项目标记为 done。
+          if (config.final.deliveryAutoGenerate) {
+            try {
+              await generateProjectDelivery(projectId, { statusOverride: 'done' });
+            } catch (error) {
+              console.error('[delivery-generation-failed]', error);
+            }
+          }
           updateProject(projectId, { status: 'done' });
           return { ok: true, message: '全部任务已完成' };
         }
@@ -103,6 +120,7 @@ function saveToolArtifacts(projectId: number, taskId: number, result: ToolResult
   }
 }
 
+// 单任务执行：Executor 独占状态控制权；工具返回真实结果，Verification 决定是否成功。
 async function executeTask(
   projectId: number,
   task: Task,
@@ -125,9 +143,13 @@ async function executeTask(
   const toolName = resolveTool(task);
   const project = getProject(projectId);
   const managedCodeTool = toolName === 'code' || toolName === 'test';
+  let workspace = managedCodeTool ? getOrCreateWorkspace(projectId) : undefined;
 
   try {
-    const workspace = managedCodeTool ? getOrCreateWorkspace(projectId) : undefined;
+    // Agent 开始前先把外部/用户未提交改动单独记录为 user 版本，避免混入 Agent 提交。
+    if (workspace && config.final.gitEnabled) {
+      await checkpointPendingUserChanges(workspace);
+    }
     const result = await tools[toolName]({
       goal: project?.goal ?? '',
       task,
@@ -141,6 +163,19 @@ async function executeTask(
     });
 
     saveToolArtifacts(projectId, task.id, result);
+
+    if (workspace && config.final.gitEnabled) {
+      try {
+        await commitWorkspaceChanges(workspace, {
+          taskId: task.id,
+          runId,
+          actor: 'agent',
+          message: 'agent: task #' + task.id + ' ' + task.title + ' (' + (result.status ?? 'done') + ')',
+        });
+      } catch (error) {
+        console.error('[agent-git-commit-failed]', error);
+      }
+    }
 
     if (managedCodeTool && result.status) {
       if (result.status === 'cancelled' || signal.aborted) {

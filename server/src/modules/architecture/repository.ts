@@ -1,3 +1,8 @@
+/**
+ * 文件说明：架构设计数据仓库：保存生成/手工架构、版本控制与确认状态。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type {
   Architecture,
   ArchitectureApiEndpoint,

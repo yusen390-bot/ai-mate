@@ -1,3 +1,8 @@
+/**
+ * 文件说明：请求校验中间件：使用 Zod 校验 body、params、query 并拒绝空更新。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { RequestHandler } from 'express';
 import type { ZodType } from 'zod';
 

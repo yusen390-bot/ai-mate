@@ -1,3 +1,8 @@
+/**
+ * 文件说明：GitHub 相似项目面板：搜索相似仓库并展示下载入口。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import type { GithubRepoInfo } from '../api';

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：健康检查路由：返回服务、模型配置与 SQLite schema 信息。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { config, getDbFile, isModelConfigured } from '../config.ts';
 import { counts, getDb, schemaInfo } from '../db.ts';

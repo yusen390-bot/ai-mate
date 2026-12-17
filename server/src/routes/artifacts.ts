@@ -1,3 +1,8 @@
+/**
+ * 文件说明：产物路由：查看、下载单产物并把整个项目产物导出为文件目录。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

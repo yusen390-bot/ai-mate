@@ -1,3 +1,8 @@
+/**
+ * 文件说明：架构设计面板：查看、生成、编辑和确认项目架构设计。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useEffect, useState } from 'react';
 import { ARCHITECTURE_STATUS_LABEL, api } from '../api';
 import type { Architecture, Project, RequirementStatus } from '../api';

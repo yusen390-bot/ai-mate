@@ -10,10 +10,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e:v13": "node --env-file-if-exists=../.env scripts/v13-e2e.ts"
+    "e2e:v13": "node --env-file-if-exists=../.env scripts/v13-e2e.ts",
+    "e2e:final": "node --env-file-if-exists=../.env scripts/final-e2e.ts"
   },
   "dependencies": {
     "express": "^5.3.0",
+    "playwright-core": "^1.66.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -179,6 +179,8 @@ describe('默认 Prompt 迁移后保持原有内容与行为', () => {
       PROMPT_IDS.codingAgent,
       PROMPT_IDS.codingErrorRecovery,
       PROMPT_IDS.codingActionValidation,
+      PROMPT_IDS.codingDatabase,
+      PROMPT_IDS.codingTester,
     ]));
   });
 

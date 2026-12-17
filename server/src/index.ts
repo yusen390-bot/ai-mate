@@ -1,3 +1,8 @@
+/**
+ * 文件说明：后端启动入口：校验配置、启动执行恢复、监听端口并处理优雅退出。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import os from 'node:os';
 import { app } from './app.ts';
 import { ConfigError, config, getDbFile, isModelConfigured, validateEnv } from './config.ts';

@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Express 应用组装入口：注册中间件、鉴权、全部业务路由和前端静态资源托管。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +13,8 @@ import { architectureRouter } from './routes/architecture.ts';
 import { artifactsRouter } from './routes/artifacts.ts';
 import { authRouter } from './routes/auth.ts';
 import { executionRouter } from './routes/execution.ts';
+import { gitRouter } from './routes/git.ts';
+import { finalRouter } from './routes/final.ts';
 import { githubRouter } from './routes/github.ts';
 import { healthRouter } from './routes/health.ts';
 import { modelRouter } from './routes/model.ts';
@@ -40,10 +47,12 @@ export function createApp() {
   app.use('/api/projects/:projectId/requirement', requirementRouter);
   app.use('/api/projects/:projectId/architecture', architectureRouter);
   app.use('/api/projects/:projectId/workspace', workspaceRouter);
+  app.use('/api/projects/:projectId/git', gitRouter);
   app.use('/api/projects/:projectId/plan', planRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/tasks', tasksRouter);
   app.use(modelRouter);
+  app.use('/api', finalRouter);
   app.use('/api', executionRouter);
   app.use('/api', githubRouter);
   app.use('/api', artifactsRouter);

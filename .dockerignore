@@ -12,3 +12,5 @@ server/downloads
 *.log
 server/workspaces
 server/.v13-e2e-*
+
+server/.final-e2e-*\nserver/.ai-mate-chrome-temp\n

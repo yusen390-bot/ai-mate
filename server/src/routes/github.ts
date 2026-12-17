@@ -1,3 +1,8 @@
+/**
+ * 文件说明：GitHub 相似项目路由：搜索仓库并下载 zip 到受限目录。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { Router } from 'express';
 import { z } from 'zod';
 import { getProject } from '../db.ts';

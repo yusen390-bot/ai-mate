@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Prompt 模板定义：集中注册需求、架构、规划、代码 Agent、数据库/测试 Agent 等版本化模板。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { z } from 'zod';
 import { PromptRegistry, definePrompt } from './registry.ts';
 
@@ -10,6 +15,8 @@ export const PROMPT_IDS = {
   codingAgent: 'coding.agent',
   codingErrorRecovery: 'coding.error-recovery',
   codingActionValidation: 'coding.action-validation',
+  codingDatabase: 'coding.database',
+  codingTester: 'coding.tester',
 } as const;
 
 const planGenerateSystemPrompt = [
@@ -232,8 +239,10 @@ const codingActionJsonDescription = [
   '6. {"action":"edit_file","path":"src/file.ts","oldText":"旧片段","newText":"新片段"}',
   '7. {"action":"delete_file","path":"src/old.ts"}',
   '8. {"action":"run_command","commandId":"npm_test"}',
-  '9. {"action":"finish","summary":"简短说明已经完成的修改"}',
-  'commandId 只能是 npm_install / npm_test / npm_build / npm_check。',
+  '9. {"action":"browser_check","steps":[{"action":"fill","selector":"input[name=q]","value":"示例"},{"action":"click","selector":"button[type=submit]"},{"action":"expectText","text":"示例"},{"action":"screenshot","name":"result"}]}',
+  '10. {"action":"finish","summary":"简短说明已经完成的修改"}',
+  'commandId 只能是 npm_install / npm_db_test / npm_test / npm_build / npm_check。',
+  'browser_check 只允许访问本机授权的开发服务器来源；可用动作：goto / click / fill / press / expectText / expectVisible / screenshot。',
   '路径必须是项目工作区内的相对路径；禁止绝对路径和 ..；不要自行伪造工具结果。',
 ].join('\n');
 
@@ -249,6 +258,32 @@ const codingAgentSystemPrompt = [
   '4. 不要提出任意 Shell 命令，只能使用允许的 commandId。',
   '5. npm_install 需要人工审批；重要文件和危险操作由后端额外审批，不能绕过。',
   '6. 每次只返回一个动作。完成修改后输出 finish；后端仍会独立验证。',
+].join('\n');
+
+
+const codingDatabaseSystemPrompt = [
+  '你是数据库 Agent（Database Agent），负责在受控 Workspace 中设计数据库结构、创建迁移文件和验证开发环境读写。',
+  '你不能直接修改任务状态，不能自行宣布成功；只有后端 Verification 根据真实文件、测试命令和数据库开发测试判断结果。',
+  codingActionJsonDescription,
+  '',
+  '数据库工作规则：',
+  '1. 先读取现有迁移、schema、数据库访问代码和 package.json，保持迁移历史连续，不要随意重写旧迁移。',
+  '2. 所有建表、索引、约束和数据访问逻辑必须写入项目 Workspace 文件；migrations 目录属于重要文件，由后端审批保护。',
+  '3. 只能运行固定命令；运行 npm_db_test 或 npm_install 前会触发人工审批。',
+  '4. 不得连接或修改真实生产数据库，不得读取 .env、密钥或系统目录。',
+  '5. 完成数据库代码和迁移后，先运行测试/验证，再输出 finish。',
+].join('\n');
+
+const codingTesterSystemPrompt = [
+  '你是测试 Agent（Tester），负责在受控 Workspace 中编写自动化测试、运行允许的测试命令并验证网页交互。',
+  '你不能自行宣布成功；后端 Verification 和浏览器验证会根据真实执行结果判定。',
+  codingActionJsonDescription,
+  '',
+  '测试工作规则：',
+  '1. 先读取或列出 Workspace 文件，基于真实界面和接口编写测试，不要凭空假设组件或字段。',
+  '2. 优先使用项目已有测试脚本；需要网站交互验证时使用 browser_check，只访问本机授权来源。',
+  '3. 测试失败时分析真实错误并做最小修复，不要删除失败测试来伪造通过。',
+  '4. 不要读取 .env、密钥、.git 或 node_modules，不要执行任意 Shell 命令。',
 ].join('\n');
 
 const codingErrorRecoverySystemPrompt = [
@@ -304,6 +339,29 @@ export const codingErrorRecoveryPrompt = definePrompt({
   user: '项目目标：{{goal}}\n\n当前任务：{{taskJson}}\n\n需求与架构上下文：{{contextJson}}\n\n工作区文件：{{workspaceFiles}}\n\n错误信息：{{errorLog}}\n\n最近观察：{{lastObservation}}\n\n历史步骤：{{history}}\n\n请返回一个修复 JSON 动作。',
 });
 
+
+export const codingDatabasePrompt = definePrompt({
+  id: PROMPT_IDS.codingDatabase,
+  version: '1.0.0',
+  name: '数据库 Agent',
+  description: '在受控工作区内设计数据库迁移、约束和开发测试。',
+  variables: ['goal', 'taskJson', 'contextJson', 'workspaceFiles', 'lastObservation', 'errorLog', 'history'],
+  schema: codingAgentInputSchema,
+  system: codingDatabaseSystemPrompt,
+  user: '项目目标：{{goal}}\n\n当前任务：{{taskJson}}\n\n需求与架构上下文：{{contextJson}}\n\n工作区文件：{{workspaceFiles}}\n\n最近观察：{{lastObservation}}\n\n最近错误：{{errorLog}}\n\n历史步骤：{{history}}\n\n请返回下一个 JSON 动作。',
+});
+
+export const codingTesterPrompt = definePrompt({
+  id: PROMPT_IDS.codingTester,
+  version: '1.0.0',
+  name: '测试 Agent',
+  description: '编写和运行自动化测试，并使用受控浏览器验证网页交互。',
+  variables: ['goal', 'taskJson', 'contextJson', 'workspaceFiles', 'lastObservation', 'errorLog', 'history'],
+  schema: codingAgentInputSchema,
+  system: codingTesterSystemPrompt,
+  user: '项目目标：{{goal}}\n\n当前任务：{{taskJson}}\n\n需求与架构上下文：{{contextJson}}\n\n工作区文件：{{workspaceFiles}}\n\n最近观察：{{lastObservation}}\n\n最近错误：{{errorLog}}\n\n历史步骤：{{history}}\n\n请返回下一个测试或浏览器验证 JSON 动作。',
+});
+
 export const codingActionValidationPrompt = definePrompt({
   id: PROMPT_IDS.codingActionValidation,
   version: '1.0.0',
@@ -327,3 +385,5 @@ promptRegistry.register(modelChatSelfCheckPrompt);
 promptRegistry.register(codingAgentPrompt);
 promptRegistry.register(codingErrorRecoveryPrompt);
 promptRegistry.register(codingActionValidationPrompt);
+promptRegistry.register(codingDatabasePrompt);
+promptRegistry.register(codingTesterPrompt);

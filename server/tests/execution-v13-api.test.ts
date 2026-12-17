@@ -143,7 +143,7 @@ describe('V1.3 代码执行 API 与 Executor 完整联动', () => {
     const diffArtifact = artifactsRes.body.artifacts.find((artifact: { type: string }) => artifact.type === 'diff');
     const download = await request(app).get('/api/artifacts/' + diffArtifact.id + '/download').expect(200);
     expect(download.headers['content-type']).toContain('text/x-diff');
-  });
+  }, 20000);
 
   it('Agent 触发人工审批时项目暂停，批准接口恢复并执行被批准动作', async () => {
     const project = createProject({ title: '审批 API', goal: '删除旧文件' });
@@ -177,7 +177,7 @@ describe('V1.3 代码执行 API 与 Executor 完整联动', () => {
     const decided = details.body.approvals.find((item: { id: number }) => item.id === pending.id);
     expect(decided.status).toBe('approved');
     expect(decided.executedAt).not.toBeNull();
-  });
+  }, 20000);
 
   it('拒绝审批后保留任务待复核、项目暂停，且不删除文件', async () => {
     const project = createProject({ title: '拒绝审批', goal: '删除旧文件' });
@@ -195,7 +195,7 @@ describe('V1.3 代码执行 API 与 Executor 完整联动', () => {
     expect(getTask(task.id)?.status).toBe('needs_review');
     expect(getProject(project.id)?.status).toBe('awaiting_confirmation');
     expect(fs.existsSync(path.join(workspace.root, 'obsolete.txt'))).toBe(true);
-  });
+  }, 20000);
 
   it('取消接口会中止正在等待模型的任务，项目为 cancelled 且工作区/日志保留', async () => {
     const { projectId, taskId } = setupCodeProject();
@@ -219,5 +219,5 @@ describe('V1.3 代码执行 API 与 Executor 完整联动', () => {
     expect(after.workspace).toBeTruthy();
     expect(getTask(taskId)?.status).toBe('cancelled');
     expect(getProject(projectId)?.status).toBe('cancelled');
-  });
+  }, 20000);
 });

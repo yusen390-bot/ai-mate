@@ -1,5 +1,11 @@
+/**
+ * 文件说明：代码 Agent 动作协议：用 Zod 校验文件工具、固定命令、浏览器检查和 finish 动作。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { z } from 'zod';
 import { CODE_COMMAND_IDS } from '../../../../shared/types.ts';
+import { browserStepSchema } from '../browser/protocol.ts';
 
 const pathSchema = z.string().trim().min(1, 'path 不能为空').max(500, 'path 过长');
 const maxContent = 2_000_000;
@@ -13,6 +19,7 @@ export const agentActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('edit_file'), path: pathSchema, oldText: z.string().min(1).max(maxContent), newText: z.string().max(maxContent) }),
   z.object({ action: z.literal('delete_file'), path: pathSchema }),
   z.object({ action: z.literal('run_command'), commandId: z.enum(CODE_COMMAND_IDS) }),
+  z.object({ action: z.literal('browser_check'), steps: z.array(browserStepSchema).max(20).default([]) }),
   z.object({ action: z.literal('finish'), summary: z.string().trim().min(1).max(5000) }),
 ]);
 
@@ -87,6 +94,8 @@ export function describeAction(action: AgentAction): string {
       return '删除文件 ' + action.path;
     case 'run_command':
       return '运行命令 ' + action.commandId;
+    case 'browser_check':
+      return '浏览器验证（' + action.steps.length + ' 步）';
     case 'finish':
       return '提交完成';
   }

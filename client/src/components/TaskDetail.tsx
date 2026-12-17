@@ -1,3 +1,8 @@
+/**
+ * 文件说明：任务详情面板：展示完成标准、运行记录、产物预览和任务操作。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { useState } from 'react';
 import type { Artifact, ProjectRunInfo, Task } from '../api';
 import { TASK_STATUS_LABEL, TASK_STATUS_STYLE, api } from '../api';

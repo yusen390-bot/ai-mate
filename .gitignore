@@ -45,3 +45,7 @@ exports/
 # V1.3 每个项目的独立代码工作区
 server/workspaces/
 .v13-e2e-*/
+
+server/.ai-mate-chrome-temp/
+
+server/.final-e2e-*/\n

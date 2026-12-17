@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Prompt 模块统一出口：提供纯渲染、调用记录和注册表导出。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { PROMPT_IDS, promptRegistry } from './definitions.ts';
 import type { RenderedPrompt } from './registry.ts';
 import { logPromptUsage, recordPromptUsage } from './usage.ts';

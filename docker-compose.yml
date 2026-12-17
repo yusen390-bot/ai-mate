@@ -8,6 +8,12 @@ services:
     environment:
       PORT: "3001"
       WORKSPACE_ROOT: /app/server/workspaces
+      BROWSER_EXECUTABLE_PATH: /usr/bin/chromium
+      PROJECTS_TRUSTED_BY_DEFAULT: ${PROJECTS_TRUSTED_BY_DEFAULT:-true}
+      PROJECT_MAX_MODEL_CALLS: ${PROJECT_MAX_MODEL_CALLS:-40}
+      PROJECT_MAX_TOKENS: ${PROJECT_MAX_TOKENS:-200000}
+      PROJECT_MAX_COST_USD: ${PROJECT_MAX_COST_USD:-2}
+      DELIVERY_AUTO_GENERATE: ${DELIVERY_AUTO_GENERATE:-true}
       MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.deepseek.com/v1}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
       MODEL_NAME: ${MODEL_NAME:-deepseek-chat}

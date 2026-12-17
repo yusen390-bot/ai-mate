@@ -1,3 +1,8 @@
+/**
+ * 文件说明：受控文件工具：用 Zod 校验 list/read/write/edit/create/delete/search 七类动作。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { z } from 'zod';
 import type { Workspace } from './workspaceManager.ts';
 import {

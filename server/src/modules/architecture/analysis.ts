@@ -1,3 +1,8 @@
+/**
+ * 文件说明：架构设计模型调用与输出解析：用 Zod 校验模型返回的架构 JSON。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import type { ArchitectureFields, Requirement } from '../../../../shared/types.ts';
 import { AppError } from '../../middleware/error.ts';
 import { chatCompletion } from '../../model.ts';

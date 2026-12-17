@@ -1,6 +1,6 @@
 # AI Mate
 
-可运行、可验证、具备完整 Agent 执行闭环的 AI 任务协作系统。当前版本已升级到 V1.3：支持在独立 Workspace 中由单个代码 Agent 真实读写文件、运行白名单命令、自动验证、有限修复与人工审批。
+可运行、可验证、具备完整 Agent 执行闭环的 AI 任务协作系统。当前版本已完成 V1.3 + 最终自主工程升级：支持项目级 Git 版本、Playwright 浏览器验收、多角色单 Agent、预算暂停、Reviewer、数据库结构分析、最终交付包与完整工作台。
 
 核心闭环：**用户提出目标 → AI 制定计划 → 用户确认 → 系统执行 → 检查结果 → 继续或调整 → 保存状态并可恢复**
 
@@ -66,6 +66,8 @@
 | `npm run health` | 命令行访问 /health |
 | `npm run e2e:v13` | V1.3 端到端验收（默认为确定性模型替身 + 真实文件/命令/验证） |
 | `npm run e2e:v13 -- --live` | 使用 `.env` 的真实模型服务执行 V1.3 端到端验收 |
+| `npm run e2e:final` | 最终升级综合验收：真实 Chrome、SQLite、Git、测试和交付文档（模型替身） |
+| `npm run e2e:final -- --live` | 使用真实 DeepSeek 完成全流程网站开发与浏览器验收 |
 
 ## 数据模型
 
@@ -225,6 +227,18 @@ netsh advfirewall firewall add rule name="AI Mate 3001" dir=in action=allow prot
 - `docs/演示脚本.md`：5 分钟演示流程与常见提问
 - `docs/干净环境验证.md`：从克隆到冒烟检查的完整清单
 
+## 最终自主工程升级
+
+- 项目级 Git：每项目独立仓库，区分 `agent / user / system` 提交，支持 diff 和保留历史的 `revert` 回滚；拒绝覆盖未提交用户修改。
+- Playwright + 本机 Chrome/Edge：自动启动 dev/start，检查首页、控制台、网络错误，执行受控交互并保存截图。
+- 多角色单 Agent：Developer / Database / Tester / Debugger 角色选择；Reviewer 采用确定性检查，不额外消耗模型预算。
+- 预算控制：项目级模型调用次数、Token 和估算成本上限，超限保存进度后安全暂停。
+- 数据库支持：固定 `npm_db_test` 审批命令、migrations 修改审批、SQL 迁移结构分析。
+- 最终交付：自动生成架构、数据库、API、环境、安装启动、测试、Verification、已知问题和部署等 10 份文档，并提交到 Git。
+- 前端工作台新增 Git 差异/回滚、浏览器截图、Agent 预算设置和最终交付包预览/导出。
+- 详细说明和安全边界：`docs/最终升级与自主工程.md`。
+
+> **安全限制**：宿主模式不是操作系统沙箱。不可信项目必须设置 `trusted=false`，真正执行不可信代码应放入容器、虚拟机或低权限账号。
 ## 工程质量（V1.1 P0）
 
 - GitHub Actions：`.github/workflows/ci.yml` 在 push / pull_request 时安装依赖并执行前端构建、后端测试和类型检查；不依赖本地 `.env` 或真实模型 API Key。

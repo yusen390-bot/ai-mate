@@ -9,5 +9,9 @@
   "typescript.enablePromptUseWorkspaceTsdk": true,
   "oxc.enable": true,
   "terminal.integrated.cwd": "${workspaceFolder}",
-  "search.exclude": { "**/node_modules": true, "**/dist": true, "**/data": true }
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/data": true
+  }
 }

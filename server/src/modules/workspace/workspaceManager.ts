@@ -1,3 +1,8 @@
+/**
+ * 文件说明：Workspace 管理器：创建项目隔离目录，校验真实路径/符号链接，提供安全读写与差异生成。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { config, getWorkspaceRoot } from '../../config.ts';
@@ -105,6 +110,7 @@ function assertNoSymlinkEscape(workspace: Workspace, targetAbs: string): void {
   }
 }
 
+// 路径守卫是文件工具的安全边界：先规范化，再检查穿越、敏感文件、符号链接和真实路径。
 export function resolveWorkspacePath(
   workspace: Workspace,
   requestedPath: string,
@@ -153,6 +159,7 @@ function ensureDirectoryInside(workspace: Workspace, relativeDir: string): void 
   }
 }
 
+// 每个项目固定映射到独立目录，并拒绝根目录被符号链接替换。
 export function getOrCreateWorkspace(projectId: number): Workspace {
   const project = getProject(projectId);
   if (!project) throw new WorkspaceError('PROJECT_NOT_FOUND', '项目 ' + projectId + ' 不存在', 404);

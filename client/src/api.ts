@@ -1,3 +1,8 @@
+/**
+ * 文件说明：前端统一 API 客户端：封装所有后端接口、错误处理与共享类型导出。
+ * 所属范围：前端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 // 领域类型与状态词表统一来自 shared/types.ts（与后端共用同一份定义）
 import {
   ARCHITECTURE_API_METHODS,
@@ -20,8 +25,15 @@ import type {
   ArchitectureModule,
   ArchitectureSource,
   ArchitectureStatus,
+  AgentRole,
   AgentStepInfo,
   ApprovalInfo,
+  BrowserCheckInfo,
+  DeliveryDocInfo,
+  DeliveryReportInfo,
+  GitCommitInfo,
+  GitDiffInfo,
+  GitStatusInfo,
   Artifact,
   CodeExecutionDetails,
   CommandRunInfo,
@@ -34,6 +46,8 @@ import type {
   PlanTaskDraft,
   PlanVersionInfo,
   Project,
+  ProjectBudgetUsage,
+  ProjectExecutionSettings,
   ProjectPlan,
   ProjectStatus,
   Requirement,
@@ -71,8 +85,15 @@ export type {
   ArchitectureModule,
   ArchitectureSource,
   ArchitectureStatus,
+  AgentRole,
   AgentStepInfo,
   ApprovalInfo,
+  BrowserCheckInfo,
+  DeliveryDocInfo,
+  DeliveryReportInfo,
+  GitCommitInfo,
+  GitDiffInfo,
+  GitStatusInfo,
   Artifact,
   CodeExecutionDetails,
   CommandRunInfo,
@@ -85,6 +106,8 @@ export type {
   PlanTaskDraft,
   PlanVersionInfo,
   Project,
+  ProjectBudgetUsage,
+  ProjectExecutionSettings,
   ProjectPlan,
   ProjectStatus,
   Requirement,
@@ -444,6 +467,83 @@ export const api = {
   confirmArchitecture: (projectId: number) =>
     fetch(`/api/projects/${projectId}/architecture/confirm`, { method: 'POST' }).then((res) =>
       readJson<{ projectId: number; architecture: Architecture }>(res),
+    ),
+
+
+  // ---------- 最终升级：Git / 预算 / 浏览器 / 交付 ----------
+  getGitStatus: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/git/status`).then((res) =>
+      readJson<{ status: GitStatusInfo; head: string | null }>(res),
+    ),
+
+  getGitCommits: (projectId: number, limit = 50) =>
+    fetch(`/api/projects/${projectId}/git/commits?limit=${limit}`)
+      .then((res) => readJson<{ commits: GitCommitInfo[] }>(res))
+      .then((data) => data.commits),
+
+  getGitDiff: (projectId: number, from?: string | null, to?: string | null) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return fetch(`/api/projects/${projectId}/git/diff${suffix}`).then((res) =>
+      readJson<{ diff: GitDiffInfo }>(res),
+    );
+  },
+
+  rollbackGit: (projectId: number, commitHash: string) =>
+    fetch(`/api/projects/${projectId}/git/rollback`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ commitHash }),
+    }).then((res) => readJson<{ rolledBack: boolean; commit: GitCommitInfo | null; status: GitStatusInfo }>(res)),
+
+  getProjectBudget: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/budget`).then((res) =>
+      readJson<{ settings: ProjectExecutionSettings; usage: ProjectBudgetUsage }>(res),
+    ),
+
+  updateProjectSettings: (
+    projectId: number,
+    patch: Partial<{
+      trusted: boolean;
+      browserVerification: boolean;
+      reviewerEnabled: boolean;
+      maxModelCalls: number;
+      maxTokens: number;
+      maxEstimatedCostUsd: number;
+      browserAllowedOrigins: string[];
+      browserDevPort: number;
+    }>,
+  ) =>
+    fetch(`/api/projects/${projectId}/settings`, {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify(patch),
+    }).then((res) => readJson<{ settings: ProjectExecutionSettings; usage: ProjectBudgetUsage }>(res)),
+
+  runBrowserVerification: (projectId: number, input: { baseUrl?: string; steps?: unknown[] } = {}) =>
+    fetch(`/api/projects/${projectId}/browser/verify`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ ...input, steps: input.steps ?? [] }),
+    }).then((res) => readJson<{ check: BrowserCheckInfo }>(res)),
+
+  getBrowserChecks: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/browser-checks`).then((res) =>
+      readJson<{ checks: BrowserCheckInfo[] }>(res),
+    ),
+
+  browserScreenshotUrl: (id: number) => `/api/browser-screenshots/${id}`,
+
+  getDelivery: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/delivery`).then((res) =>
+      readJson<{ delivery: DeliveryReportInfo | null }>(res),
+    ),
+
+  generateDelivery: (projectId: number) =>
+    fetch(`/api/projects/${projectId}/delivery/generate`, { method: 'POST' }).then((res) =>
+      readJson<{ delivery: DeliveryReportInfo }>(res),
     ),
 
   // ---------- 访问密码 ----------

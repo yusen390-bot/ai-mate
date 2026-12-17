@@ -1,3 +1,8 @@
+/**
+ * 文件说明：OpenAI 兼容模型客户端：封装 chat/completions 调用、超时、取消和错误转换。
+ * 所属范围：后端源码
+ * 阅读提示：关键分支和边界处理在具体代码位置配有中文行内注释。
+ */
 import { config, isModelConfigured } from './config.ts';
 
 export type Role = 'system' | 'user' | 'assistant';

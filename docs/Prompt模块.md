@@ -23,6 +23,8 @@ server/src/modules/prompt/
 | `coding.agent` | `1.0.0` | `goal`、`taskJson`、`contextJson`、`workspaceFiles`、`lastObservation`、`errorLog`、`history` | `server/src/modules/coding/codeAgent.ts` | 是 |
 | `coding.error-recovery` | `1.0.0` | 同上 | 代码 Agent 在命令/Verification 失败后进入有限修复 | 是 |
 | `coding.action-validation` | `1.0.0` | `taskJson`、`verificationJson`、`diffSummary`、`workspaceFiles` | 生成最终执行报告（失败时回退到确定性报告） | 是 |
+| `coding.database` | `1.0.0` | 同代码 Agent | Database Agent：迁移、表结构、开发数据库测试与审批边界 | 是 |
+| `coding.tester` | `1.0.0` | 同代码 Agent | Tester：自动化测试与受控 browser_check | 是 |
 | `requirement.analyze` | `1.0.0` | `goal` | `server/src/modules/requirement/analysis.ts` | 是 |
 | `architecture.design` | `1.0.0` | `goal`、`requirementJson` | `server/src/modules/architecture/analysis.ts` | 是 |
 | `github.search.queries` | `1.0.0` | `goal` | `server/src/services/github.ts` | 是 |
